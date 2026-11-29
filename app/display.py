@@ -460,22 +460,22 @@ def defences_text(defences: Any) -> str:
 
 
 # ------------------------------------------------------------------------------------- sorting
-# The current champions table is sorted by a "Sort by" dropdown (in place, no page reload), so it stays static
-# HTML and sorting never queries. Option key -> (label, column, descending).
-CHAMPION_SORT_OPTIONS: dict[str, tuple[str, str, bool]] = {
-    "division": ("Division (heaviest first)", "division", False),
-    "champion": ("Champion (A to Z)", "champion", False),
-    "longest": ("Longest reign so far", "days", True),
-    "shortest": ("Shortest reign so far", "days", False),
-    "defences": ("Most defences", "defences", True),
-    "newest": ("Newest champion", "won", True),
+# The current champions tables are sorted by two widgets, a column and an order (in place, no page reload), so they
+# stay static HTML and sorting never queries. Column key -> header label.
+CHAMPION_SORT_COLUMNS: dict[str, str] = {
+    "division": "Division", "champion": "Champion", "won": "Won", "days": "Reign so far", "defences": "Defences",
 }
+SORT_ORDERS: tuple[str, str] = ("Ascending", "Descending")
 
 
-def parse_sort_option(raw: Any, options: Mapping[str, tuple[str, str, bool]], default: str) -> str:
-    """Sort option from the URL; anything unknown falls back to `default`."""
-    key = "" if missing(raw) else str(raw)
-    return key if key in options else default
+def parse_sort(column: Any, direction: Any, columns: Mapping[str, str], default: str = "division") -> tuple[str, bool]:
+    """(column, descending) from URL values; unknown values fall back to `default`, ascending."""
+    col = "" if missing(column) else str(column)
+    return (col if col in columns else default), (not missing(direction) and str(direction) == "desc")
+
+
+def is_womens(slug: Any) -> bool:
+    return not missing(slug) and str(slug).startswith("womens-")
 
 
 def sort_champions(current: pd.DataFrame, key: str, descending: bool) -> pd.DataFrame:
