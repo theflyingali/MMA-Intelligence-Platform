@@ -7,6 +7,7 @@ search filters a cached fighter list in the browser session, so typing never que
 
 from __future__ import annotations
 
+import importlib
 import logging
 import os
 from datetime import date
@@ -18,6 +19,12 @@ import streamlit as st
 import db
 import display as d
 import queries as q
+
+# A redeploy (or a local file change) re-runs this script but keeps imported modules cached in the process, so
+# new helpers would be missing (AttributeError) until a reboot. `display` and `queries` are pure and cheap, so
+# reload them on every run. `db` is not reloaded: the cached client and `db.QueryError` must keep one identity.
+d = importlib.reload(d)
+q = importlib.reload(q)
 
 CACHE_TTL_S = 6 * 60 * 60  # silver refreshes every few days at most
 log = logging.getLogger("mma_app")
