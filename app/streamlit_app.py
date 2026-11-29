@@ -517,24 +517,33 @@ def page_champions(orgs: list[str]) -> None:
         return
 
     st.subheader("Current champions")
-    options = d.CHAMPION_SORT_OPTIONS
-    wanted = d.parse_sort_option(st.query_params.get("sort"), options, "division")
-    keys = list(options)
-    choice = st.columns([1, 2])[0].selectbox("Sort by", keys, index=keys.index(wanted), format_func=lambda k: options[k][0],
-                          key="champion_sort")
-    if choice == "division":
-        st.query_params.pop("sort", None)
-    elif choice != st.query_params.get("sort"):
-        st.query_params["sort"] = choice
-    _, column, desc = options[choice]
-    current = d.sort_champions(d.current_champions(reigns), column, desc)
-    rows = [[d.link(d.division_label(r["division_slug"]), d.href("champions", orgs, division=r["division_slug"],
-                                                             sort=st.query_params.get("sort"))),
-             fighter_cell(r["fighter_id"], r["fighter_name"], orgs) + (" " + badge("Interim") if r["belt"] == "interim" else ""),
-             bout_link(d.fmt_date(r["won_on"]), r["won_bout_id"], orgs),
-             f'<span class="nowrap">{d.fmt_days(r["days"])}</span>', d.defences_text(r["defences"])]
-            for _, r in current.iterrows()]
-    st.markdown(d.html_table(["Division", "Champion", "Won", "Reign so far", "Defences"], rows), unsafe_allow_html=True)
+    columns = d.CHAMPION_SORT_COLUMNS
+    sort, desc = d.parse_sort(st.query_params.get("sort"), st.query_params.get("dir"), columns)
+    keys = list(columns)
+    c1, c2, _ = st.columns([1, 1, 2], vertical_alignment="bottom")
+    sort = c1.selectbox("Sort by", keys, index=keys.index(sort), format_func=columns.get, key="champion_sort")
+    order = c2.radio("Order", d.SORT_ORDERS, index=int(desc), horizontal=True, key="champion_order",
+                     label_visibility="collapsed")
+    desc = order == "Descending"
+    for name, value, default in (("sort", sort, "division"), ("dir", "desc" if desc else "asc", "asc")):
+        if value == default:
+            st.query_params.pop(name, None)
+        elif st.query_params.get(name) != value:
+            st.query_params[name] = value
+    current = d.sort_champions(d.current_champions(reigns), sort, desc)
+    for title, part in (("Men's divisions", current[~current["division_slug"].map(d.is_womens)]),
+                        ("Women's divisions", current[current["division_slug"].map(d.is_womens)])):
+        if part.empty:
+            continue
+        rows = [[d.link(d.division_label(r["division_slug"]).removeprefix("Women's "),  # the heading says it
+                        d.href("champions", orgs, division=r["division_slug"], sort=st.query_params.get("sort"),
+                               dir=st.query_params.get("dir"))),
+                 fighter_cell(r["fighter_id"], r["fighter_name"], orgs) + (" " + badge("Interim") if r["belt"] == "interim" else ""),
+                 bout_link(d.fmt_date(r["won_on"]), r["won_bout_id"], orgs),
+                 f'<span class="nowrap">{d.fmt_days(r["days"])}</span>', d.defences_text(r["defences"])]
+                for _, r in part.iterrows()]
+        st.markdown(f"**{title}**", unsafe_allow_html=True)
+        st.markdown(d.html_table(list(columns.values()), rows), unsafe_allow_html=True)
     vacant = sorted(set(reigns["division_slug"]) - set(current["division_slug"]), key=d.division_rank)
     if vacant:
         st.caption("No current champion: " + ", ".join(d.division_label(v) for v in vacant) + ".")

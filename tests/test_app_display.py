@@ -263,17 +263,19 @@ def test_longest_reigns_undisputed_only_and_counts_current_to_today():
     assert longest["days"].iloc[1] == (date(2026, 11, 29) - date(2025, 1, 1)).days
 
 
-@pytest.mark.parametrize("raw,expected", [
-    (None, "division"), ("longest", "longest"), ("bogus", "division"), ("", "division"),
+@pytest.mark.parametrize("column,direction,expected", [
+    (None, None, ("division", False)), ("days", "desc", ("days", True)), ("days", "asc", ("days", False)),
+    ("bogus", "desc", ("division", True)), ("won", "sideways", ("won", False)),
 ])
-def test_parse_sort_option(raw, expected):
-    assert d.parse_sort_option(raw, d.CHAMPION_SORT_OPTIONS, "division") == expected
+def test_parse_sort(column, direction, expected):
+    assert d.parse_sort(column, direction, d.CHAMPION_SORT_COLUMNS) == expected
 
 
-def test_sort_options_name_real_columns():
+def test_every_sort_column_sorts_and_womens_split():
     cur = d.with_reign_days(d.current_champions(reigns()), date(2026, 11, 29))
-    for _label, column, desc in d.CHAMPION_SORT_OPTIONS.values():
-        assert len(d.sort_champions(cur, column, desc)) == len(cur)
+    for column in d.CHAMPION_SORT_COLUMNS:
+        assert len(d.sort_champions(cur, column, True)) == len(cur)
+    assert d.is_womens("womens-flyweight") and not d.is_womens("flyweight") and not d.is_womens(None)
 
 
 def test_sort_champions_by_column_with_division_as_tiebreak():
