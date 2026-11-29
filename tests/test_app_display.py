@@ -183,3 +183,81 @@ def test_photo_without_credit_or_https_falls_back_to_initials():
 def test_photo_credit_without_links():
     out = d.photo_html({**IMG, "license": "Public domain", "license_url": None, "source_page": None}, "X")
     assert out.endswith("<figcaption>Photo: Новости &lt;ННТ&gt;, Public domain</figcaption></figure>")
+
+
+# ------------------------------------------------------------------------------------- titles and reigns
+
+
+@pytest.mark.parametrize("kind,expected", [
+    ("undisputed", "Title fight"), ("interim", "Interim title fight"), ("superfight", "Superfight"),
+    ("tournament_final", "Tournament final"), (None, ""), (pd.NA, ""), ("new_kind", "New kind"),
+])
+def test_title_kind_label(kind, expected):
+    assert d.title_kind_label(kind) == expected
+
+
+@pytest.mark.parametrize("slug,expected", [
+    ("heavyweight", "Heavyweight"), ("light-heavyweight", "Light Heavyweight"),
+    ("womens-bantamweight", "Women's Bantamweight"), (None, d.DASH),
+])
+def test_division_label(slug, expected):
+    assert d.division_label(slug) == expected
+
+
+def test_division_rank_heaviest_first_women_after_unknown_last():
+    slugs = ["womens-strawweight", "flyweight", "catchweight", "heavyweight", "womens-featherweight"]
+    assert sorted(slugs, key=d.division_rank) == [
+        "heavyweight", "flyweight", "womens-featherweight", "womens-strawweight", "catchweight"]
+
+
+@pytest.mark.parametrize("reason,expected", [
+    ("lost", "Lost the title"), ("vacated", "Vacated"), ("stripped", "Stripped"),
+    ("promoted", "Promoted to undisputed"), ("unified", "Won the undisputed title"),
+    ("current", "Current champion"), ("unrecorded", "Not recorded"), (None, d.DASH),
+])
+def test_end_reason_label(reason, expected):
+    assert d.end_reason_label(reason) == expected
+
+
+def test_won_how_and_belt_labels():
+    assert d.won_how_label("promoted") == "Promoted from interim"
+    assert d.won_how_label("awarded").startswith("Awarded")
+    assert d.won_how_label(None) == d.DASH
+    assert d.belt_label("interim") == "Interim champion"
+    assert d.belt_label("undisputed") == d.belt_label(None) == "Champion"
+
+
+def test_reign_days_counts_current_reigns_to_today():
+    today = date(2026, 11, 29)
+    assert d.reign_days(date(2006, 10, 14), date(2013, 7, 6), today) == 2457  # Anderson Silva
+    assert d.reign_days(pd.Timestamp("2026-11-01"), pd.NaT, today) == 28
+    assert d.reign_days("2026-11-01", None, today) == 28
+    assert d.reign_days(None, None, today) is None
+    assert d.fmt_days(2457) == "2,457 days" and d.fmt_days(1) == "1 day" and d.fmt_days(None) == d.DASH
+
+
+def reigns():
+    return pd.DataFrame([
+        dict(fighter_id=1, fighter_name="Old", division_slug="middleweight", belt="undisputed",
+             won_on=date(2006, 10, 14), ended_on=date(2013, 7, 6), defences=10),
+        dict(fighter_id=2, fighter_name="Now", division_slug="middleweight", belt="undisputed",
+             won_on=date(2025, 1, 1), ended_on=pd.NaT, defences=1),
+        dict(fighter_id=3, fighter_name="Stopgap", division_slug="middleweight", belt="interim",
+             won_on=date(2026, 6, 1), ended_on=None, defences=0),
+        dict(fighter_id=4, fighter_name="Heavy", division_slug="heavyweight", belt="undisputed",
+             won_on=date(2026, 9, 14), ended_on=None, defences=0),
+        dict(fighter_id=5, fighter_name="Short", division_slug="heavyweight", belt="interim",
+             won_on=date(2000, 1, 1), ended_on=date(2009, 1, 1), defences=0),
+    ])
+
+
+def test_current_champions_by_division_undisputed_first():
+    cur = d.current_champions(reigns())
+    assert list(cur["fighter_name"]) == ["Heavy", "Now", "Stopgap"]
+
+
+def test_longest_reigns_undisputed_only_and_counts_current_to_today():
+    longest = d.longest_reigns(reigns(), date(2026, 11, 29), limit=2)
+    assert list(longest["fighter_name"]) == ["Old", "Now"]  # the longer interim reign is left out
+    assert list(longest["is_current"]) == [False, True]
+    assert longest["days"].iloc[1] == (date(2026, 11, 29) - date(2025, 1, 1)).days
