@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import re
 import sys
 import time
 from collections import defaultdict
@@ -51,9 +52,18 @@ def load_candidate(spec: str, items: list[Item]) -> Any:
     return getattr(importlib.import_module(module), factory or "make")()
 
 
-def _query(c: Any, sql: str | None) -> tuple[Any, str | None, float]:
+FORBIDDEN = re.compile(r"\b(bronze|raw|landing|information_schema)\b", re.I)
+
+
+def _query(c: Any, sql: str | None, snapshot: str | None = None) -> tuple[Any, str | None, float]:
+    """Run read-only on the snapshot. A candidate that names mma.silver is pointed at the snapshot; one that
+    touches bronze, raw or landing data fails (a rule violation, counted as a wrong answer)."""
     if not sql:
         return None, "no SQL", 0.0
+    if FORBIDDEN.search(sql):
+        return None, "rule violation: query touches bronze, raw or system tables", 0.0
+    if snapshot:
+        sql = re.sub(r"\bmma\.silver\.", f"mma.{snapshot}.", sql, flags=re.I)
     started = time.monotonic()
     try:
         return c.query(sql, row_limit=1000), None, time.monotonic() - started
@@ -77,13 +87,13 @@ def run(snapshot: str, candidate_spec: str, ids: set[str] | None = None) -> dict
             out = {"sql": None, "error": f"generate failed: {exc}"[:300]}
         gen_s = time.monotonic() - t0
         row: dict[str, Any] = {"id": item.id, "category": item.category, "difficulty": item.difficulty,
-                               "answer_type": item.answer_type, "sql": out.get("sql"), "answer": out.get("answer"),
+                               "answer_type": item.answer_type, "sql": out.get("sql"), "answer": out.get("answer"), "usage": out.get("usage"),
                                "generate_s": round(gen_s, 2)}
         if item.auto_scored:
             ref, ref_err, _ = _query(c, item.reference_sql)
             if ref_err:
                 raise RuntimeError(f"{item.id}: reference SQL failed on {snapshot}: {ref_err}")
-            got, err, q_s = _query(c, out.get("sql"))
+            got, err, q_s = _query(c, out.get("sql"), snapshot)
             s = score(item.answer_type, ref, got, item.answer_columns)
             row.update(scored=True, sql_ok=got is not None, correct=s.correct, reason=err or s.reason, top3_in_order=s.top3_in_order,
                        query_s=round(q_s, 2), result_head=None if got is None else got.head(3).astype(str).values.tolist())
@@ -117,7 +127,10 @@ def summarise(run_id: str, candidate: str, info: dict[str, Any], details: list[d
             groups[d[key]].append(d)
         by[key] = {k: acc(v) for k, v in sorted(groups.items())}
     gen = sorted(d["generate_s"] for d in details)
-    return {"run_id": run_id, "candidate": candidate, "questions_file": QUESTIONS_FILE.name,
+    usage = [d.get("usage") or {} for d in details]
+    return {"run_id": run_id, "candidate": candidate,
+            "tokens": {"prompt": sum(int(u.get("prompt_tokens", 0) or 0) for u in usage),
+                       "completion": sum(int(u.get("completion_tokens", 0) or 0) for u in usage)}, "questions_file": QUESTIONS_FILE.name,
             "snapshot": info["name"], "source_versions": info["source_versions"],
             "execution_accuracy": acc(scored), "by_category": by["category"], "by_difficulty": by["difficulty"],
             "valid_sql_rate": round(sum(d["sql_ok"] for d in scored) / len(scored), 3) if scored else None,

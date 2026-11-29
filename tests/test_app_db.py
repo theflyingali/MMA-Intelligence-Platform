@@ -151,3 +151,11 @@ def test_host_is_cleaned_and_named_in_connection_errors():
 
 def test_oauth_scope_can_be_overridden():
     assert settings(DATABRICKS_OAUTH_SCOPE="all-apis").oauth_scope == "all-apis"
+
+
+def test_to_frame_makes_duplicate_column_names_unique():
+    from app.db import to_frame
+    df = to_frame([{"name": "name", "type_name": "STRING"}, {"name": "reach_cm", "type_name": "DOUBLE"},
+                   {"name": "name", "type_name": "STRING"}, {"name": "reach_cm", "type_name": "DOUBLE"}],
+                  [["Jon Jones", "213.4", "Alex Pereira", "200.7"]])
+    assert list(df.columns) == ["name", "reach_cm", "name_2", "reach_cm_2"] and df["reach_cm_2"].iloc[0] == 200.7

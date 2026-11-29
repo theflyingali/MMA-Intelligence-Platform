@@ -582,17 +582,24 @@ questions:
   source: claude
   category: comparison
   difficulty: medium
-  answer_type: list
-  interpretation: All bouts between them, any promotion, cancelled excluded.
+  answer_type: row
+  interpretation: Number of bouts between them (any promotion, cancelled excluded) and wins for each.
   reference_sql: |
-    SELECT b.event_starts_at, w.name AS winner, b.method, b.end_round FROM bout b LEFT JOIN fighter w ON w.fighter_id = b.winner_fighter_id
-    WHERE (SELECT fighter_id FROM fighter WHERE name = 'Dustin Poirier') IN (b.fighter_a_id, b.fighter_b_id) AND (SELECT fighter_id FROM fighter WHERE name = 'Conor McGregor') IN (b.fighter_a_id, b.fighter_b_id) AND b.outcome <> 'cancelled'
-    ORDER BY b.event_starts_at
+    SELECT count(*) AS fights,
+           count_if(b.winner_fighter_id = p.fighter_id) AS poirier_wins,
+           count_if(b.winner_fighter_id = m.fighter_id) AS mcgregor_wins
+    FROM bout b JOIN fighter p ON p.name = 'Dustin Poirier' JOIN fighter m ON m.name = 'Conor McGregor'
+    WHERE p.fighter_id IN (b.fighter_a_id, b.fighter_b_id) AND m.fighter_id IN (b.fighter_a_id, b.fighter_b_id)
+      AND b.outcome <> 'cancelled'
   answer_columns:
-  - winner
+  - fights
+  - poirier_wins
+  - mcgregor_wins
   expected_snapshot: Three times; Poirier won 2, McGregor 1
   rules:
   - cancelled
+  notes: 'Changed 2026-11-29 from one row per fight to a summary row: both baseline models answered with the summary,
+    which fits the question better.'
 - id: q033
   question: Which UFC division has the highest finish rate?
   source: claude

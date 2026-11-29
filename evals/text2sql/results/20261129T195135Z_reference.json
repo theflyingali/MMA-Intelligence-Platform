@@ -1,7 +1,12 @@
 {
- "run_id": "20261129T193527Z_reference",
+ "run_id": "20261129T195135Z_reference",
  "candidate": "reference",
  "questions_file": "questions.yaml",
+ "questions_sha256": "b1c8a78abf82",
+ "tokens": {
+  "prompt": 0,
+  "completion": 0
+ },
  "snapshot": "eval_20261129",
  "source_versions": {
   "event": 12,
