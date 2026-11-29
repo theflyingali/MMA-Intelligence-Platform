@@ -32,6 +32,8 @@ silver explodes them.
   fingerprint changes when key paths change.
 
 ## Run
+Without the Databricks CLI (cloud session or laptop): `python scripts/run_job_once.py bronze -- --schema=bronze --max-events=0 --dry-run=true` (see `scripts/README.md`).
+
 Subset test (the job defaults): `schema=bronze_dev`, `max_events=10`. This takes the 10 earliest
 landed events, plus only their odds, rounds and fighters. `events_list` pages are always loaded
 whole.
