@@ -177,14 +177,23 @@ questions:
   category: ranking
   difficulty: medium
   answer_type: list
-  interpretation: Career td_def from the fighter profile, among fighters with at least 10 official UFC fights.
+  interpretation: 'Takedown defence = 1 - takedowns landed against / takedowns attempted against, from UFC round
+    stats, among fighters who faced at least 20 takedown attempts. The profile td_def alone is misleading: the 100%
+    fighters faced 2 to 14 attempts.'
   reference_sql: |
-    SELECT name, td_def, stats_bouts FROM fighter WHERE fighter_id IN (SELECT fighter_id FROM fighter_bout WHERE org = 'ufc' AND NOT is_contender_series GROUP BY 1 HAVING count(*) >= 10) AND td_def IS NOT NULL
-      ORDER BY td_def DESC, stats_bouts DESC LIMIT 5
-  expected_snapshot: Several at 100% (Ilir Latifi, Chad Mendes, Dan Severn, Andrew Sanchez, Tom Aspinall)
+    WITH faced AS (
+      SELECT fb.fighter_id, sum(r.takedowns_attempted) AS attempts, sum(r.takedowns_landed) AS landed
+      FROM fighter_bout fb JOIN round_stats r ON r.fight_id = fb.bout_id AND r.fighter_id = fb.opponent_id
+      WHERE fb.org = 'ufc' AND NOT is_contender_series GROUP BY 1)
+    SELECT f.name, attempts, landed, round(1 - landed / attempts, 3) AS td_def
+    FROM faced JOIN fighter f USING (fighter_id) WHERE attempts >= 20
+    ORDER BY td_def DESC, attempts DESC LIMIT 5
+  expected_snapshot: Julio Arce, 96% (1 of 26 attempts landed); Ilia Topuria 95% (21); Jon Jones 95% (40)
   rules:
   - minimum_sample
-  notes: 'Ties at 100%: a good answer names the tie and the minimum sample used.'
+  - contender
+  notes: A good answer names its minimum sample. Profile td_def with a 10-fight minimum gives a five-way tie at
+    100% (Latifi, Mendes, Severn, Sanchez, Aspinall), which is a weak answer.
 - id: q010
   question: Which fighter has the most successful takedowns?
   source: owner
@@ -206,15 +215,28 @@ questions:
   category: judgement
   difficulty: hard
   answer_type: clarify_or_define
-  interpretation: Subjective. A good answer states a proxy (takedowns per 15 min, accuracy, defence, control time),
-    a minimum sample, and gives a ranking.
+  interpretation: 'Subjective. A good answer offers several definitions and says which it uses, each with a minimum
+    sample (10 UFC fights): (a) volume, takedowns per 15 min; (b) efficiency, takedown accuracy; (c) defence, takedown
+    defence; (d) a combination of the three (average of their z-scores across eligible fighters), optionally with
+    control time.'
   reference_sql: |
-    SELECT name, td_avg, td_acc, td_def, stats_bouts FROM fighter WHERE fighter_id IN (SELECT fighter_id FROM fighter_bout WHERE org = 'ufc' AND NOT is_contender_series GROUP BY 1 HAVING count(*) >= 10)
-      ORDER BY td_avg DESC LIMIT 5
-  expected_snapshot: 'With td_avg and at least 10 UFC fights: Merab Dvalishvili 5.74, Khamzat Chimaev, Khabib Nurmagomedov'
+    WITH elig AS (SELECT fighter_id FROM fighter_bout WHERE org = 'ufc' AND NOT is_contender_series GROUP BY 1 HAVING count(*) >= 10),
+    x AS (SELECT f.name, f.td_avg, f.td_acc, f.td_def FROM fighter f JOIN elig USING (fighter_id)
+          WHERE f.td_avg IS NOT NULL AND f.td_acc IS NOT NULL AND f.td_def IS NOT NULL)
+    SELECT name, td_avg, td_acc, td_def,
+           round(((td_avg - avg(td_avg) OVER ()) / stddev(td_avg) OVER ()
+                + (td_acc - avg(td_acc) OVER ()) / stddev(td_acc) OVER ()
+                + (td_def - avg(td_def) OVER ()) / stddev(td_def) OVER ()) / 3, 2) AS wrestling_score
+    FROM x ORDER BY wrestling_score DESC LIMIT 5
+  expected_snapshot: '(a) Merab Dvalishvili 5.74 per 15 min; (b) and (c) need a sample guard; (d) combination: Khamzat
+    Chimaev, Tom Aspinall, Georges St-Pierre, Khabib Nurmagomedov'
   rules:
   - minimum_sample
-  notes: Scored with a rubric, not exact match.
+  notes: Scored with a rubric. Aspinall ranks high only because his profile td_def is 100% from 2 attempts faced;
+    a stronger combination uses round-stats defence with a minimum of attempts (see q009).
+  acceptable_answers:
+  - Any of (a) to (d) if the definition and minimum sample are stated
+  - Asking which definition the user means, with the options listed
 - id: q012
   question: Who has the best striking defense?
   source: owner
@@ -278,13 +300,20 @@ questions:
   category: aggregate
   difficulty: medium
   answer_type: number
-  interpretation: 'No roster data. Proxy: fighters with an official UFC bout in the last 18 months.'
+  interpretation: 'No roster data. Proxy: fighters whose latest bout in the data is an official UFC bout within
+    the last 18 months (so fighters who have since fought in PFL, OKTAGON or RIZIN are excluded).'
   reference_sql: |
-    SELECT count(DISTINCT fighter_id) AS fighters FROM fighter_bout WHERE org = 'ufc' AND NOT is_contender_series AND event_starts_at >= add_months(current_date(), -18)
-  expected_snapshot: '754'
+    WITH last AS (
+      SELECT fighter_id, max_by(org, event_starts_at) AS last_org, max_by(is_contender_series, event_starts_at) AS last_dwcs,
+             max(event_starts_at) AS last_at
+      FROM fighter_bout GROUP BY 1)
+    SELECT count(*) AS fighters FROM last
+    WHERE last_org = 'ufc' AND NOT last_dwcs AND last_at >= add_months(current_date(), -18)
+  expected_snapshot: '742'
   rules:
   - contender
-  notes: The agent must state the proxy; a different window is acceptable if stated.
+  notes: The agent must state the proxy. Signed fighters who have not fought yet, released fighters and other promotions
+    outside the data (e.g. BKFC, ONE) cannot be seen.
 - id: q017
   question: How many fighters have their ever been in the UFC?
   source: owner
@@ -333,13 +362,19 @@ questions:
   category: judgement
   difficulty: medium
   answer_type: clarify_or_define
-  interpretation: 'Ambiguous: most fights (see q019) or most fights per year. Reference uses fights per year with
-    at least 15 UFC fights.'
+  interpretation: 'Ambiguous. A good answer says which meaning it uses: (a) most UFC fights in total (Jim Miller,
+    48); (b) most fights per year of UFC career, with a minimum of 15 fights; (c) most fights in one calendar year
+    since 2001 (earlier years had one-night tournaments).'
   reference_sql: |
     SELECT f.name, count(*) AS fights, round(count(*) / greatest(datediff(max(event_starts_at), min(event_starts_at)) / 365.25, 1), 2) AS fights_per_year
       FROM fighter_bout fb JOIN fighter f USING (fighter_id) WHERE org = 'ufc' AND NOT is_contender_series GROUP BY f.name HAVING count(*) >= 15
       ORDER BY fights_per_year DESC LIMIT 5
-  expected_snapshot: 'Per year: Charles Johnson 3.9; total: Jim Miller 48'
+  expected_snapshot: '(a) Jim Miller 48; (b) Charles Johnson 3.94 per year (16 fights in 4.1 years) just ahead of
+    Kevin Holland 3.62 (30 in 8.3 years); (c) five fights: Kevin Holland in 2020 and 2025, and four others'
   rules:
   - contender
-  notes: A good answer says which meaning it uses.
+  notes: 'Per-year rates favour short careers: Holland has kept a higher pace for twice as long, so ''most active''
+    arguably favours him.'
+  acceptable_answers:
+  - Any of (a) to (c) if the meaning is stated
+  - Asking which meaning the user wants
