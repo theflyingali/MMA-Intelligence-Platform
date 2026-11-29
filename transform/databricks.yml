@@ -1,0 +1,93 @@
+# Databricks Asset Bundle for the scheduled bronze -> silver -> check job. Separate from the root
+# bundle (bundle name `mma-bronze-silver`), so a deploy here can never change the UFCalendar ingestion
+# jobs. The root bundle's `ufcalendar-incremental` job starts this job (task `refresh`) after a
+# successful ingest; it has no schedule of its own. Deploy this bundle BEFORE the root bundle.
+#
+# Deploy (from this folder):  databricks bundle deploy -p mma
+# Run:                        databricks bundle run bronze_silver -p mma --params dry_run=true
+#
+# Code is not copied: `sync.paths` uploads ../bronze and ../silver (plus this folder), and the
+# curated title CSVs are included explicitly because the root .gitignore excludes `data/`.
+bundle:
+  name: mma-bronze-silver
+
+sync:
+  paths:
+    - .
+    - ../bronze
+    - ../silver
+  include:
+    - ../silver/ufcal_silver/data/*.csv
+  exclude:
+    - "**/__pycache__/**"
+
+resources:
+  jobs:
+    bronze_silver:
+      name: ufcal-bronze-silver
+      description: >-
+        Loads new landing files into mma.bronze, updates mma.silver incrementally, then checks that no
+        UFC title reign ends 'unrecorded'. Started by ufcalendar-incremental after each successful
+        ingest; can also be run by hand. dry_run=true makes bronze and silver write nothing (the check
+        still reads the current silver). Fails loudly: a silver data error (e.g. a curated title event
+        that does not match the bouts) or a new unrecorded reign fails the job and sends an email.
+      max_concurrent_runs: 1
+      timeout_seconds: 3600
+      email_notifications:
+        on_failure:
+          - ${workspace.current_user.userName}
+      parameters:
+        - name: bronze_schema
+          default: bronze
+        - name: silver_schema
+          default: silver
+        - name: max_events
+          default: "0"
+        - name: quiet_minutes
+          default: "0"  # safe when started after ingest (the writer has finished); use 10 by hand if a writer may be running
+        - name: full_refresh
+          default: "false"
+        - name: dry_run
+          default: "false"
+        - name: max_unrecorded
+          default: "0"
+      tasks:
+        - task_key: bronze
+          environment_key: transform_env
+          max_retries: 1  # one retry for transient serverless errors; the ingest log makes a rerun safe
+          min_retry_interval_millis: 60000
+          spark_python_task:
+            python_file: ../bronze/run_bronze.py
+            parameters:
+              - "--schema={{job.parameters.bronze_schema}}"
+              - "--max-events={{job.parameters.max_events}}"
+              - "--quiet-minutes={{job.parameters.quiet_minutes}}"
+              - "--dry-run={{job.parameters.dry_run}}"
+        - task_key: silver
+          depends_on:
+            - task_key: bronze
+          environment_key: transform_env
+          spark_python_task:  # no retry: a data error will not fix itself
+            python_file: ../silver/run_silver.py
+            parameters:
+              - "--source-schema={{job.parameters.bronze_schema}}"
+              - "--target-schema={{job.parameters.silver_schema}}"
+              - "--full-refresh={{job.parameters.full_refresh}}"
+              - "--dry-run={{job.parameters.dry_run}}"
+        - task_key: check
+          depends_on:
+            - task_key: silver
+          environment_key: transform_env
+          spark_python_task:
+            python_file: ./check_silver.py
+            parameters:
+              - "--schema={{job.parameters.silver_schema}}"
+              - "--max-unrecorded={{job.parameters.max_unrecorded}}"
+      environments:
+        - environment_key: transform_env
+          spec:
+            environment_version: "4"
+
+targets:
+  default:
+    default: true
