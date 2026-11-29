@@ -32,26 +32,15 @@ silver explodes them.
   fingerprint changes when key paths change.
 
 ## Run
-Without the Databricks CLI (cloud session or laptop): `python scripts/run_job_once.py bronze -- --schema=bronze --max-events=0 --dry-run=true` (see `scripts/README.md`).
+**Scheduled:** bronze runs as task `bronze` of the `ufcal-bronze-silver` job (`transform/`), which
+`ufcalendar-incremental` starts after each successful ingest. Defaults there: `schema=bronze`,
+`max_events=0`, `quiet_minutes=0` (the ingest has finished, so nothing is still being written).
 
-Subset test (the job defaults): `schema=bronze_dev`, `max_events=10`. This takes the 10 earliest
-landed events, plus only their odds, rounds and fighters. `events_list` pages are always loaded
-whole.
+**By hand** (cloud session or laptop, no CLI): `python scripts/run_job_once.py bronze -- --schema=bronze --max-events=0 --dry-run=true`
+(see `scripts/README.md`), or run the whole job: see `transform/README.md`.
 
-```bash
-cd bronze
-databricks bundle deploy
-databricks bundle run bronze_ufcalendar                                   # subset into bronze_dev
-databricks bundle run bronze_ufcalendar --params dry_run=true             # list only, write nothing
-```
-
-## Rerun on the full dataset (after `history_complete` is true for all four orgs)
-No code change, only parameters: `schema=bronze`, `max_events=0`.
-
-```bash
-databricks bundle run bronze_ufcalendar --params schema=bronze,max_events=0,dry_run=true   # check the plan
-databricks bundle run bronze_ufcalendar --params schema=bronze,max_events=0
-```
+Subset test: `--max-events=10` takes the 10 earliest landed events, plus only their odds, rounds and
+fighters. `events_list` pages are always loaded whole.
 
 To keep a first full load small, add `max_files=5000` (per endpoint per run) and repeat until the
 dry run reports `to_load: 0`. Later runs load only what landed since.

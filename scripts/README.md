@@ -1,8 +1,8 @@
 # Scripts
 
 Helpers for running things on Databricks from a cloud session or laptop **without the Databricks CLI**
-(the CLI cannot be installed in the cloud environment because GitHub downloads are blocked, so the
-`databricks.yml` bundles in `bronze/` and `silver/` have never been validated or deployed).
+(the CLI cannot be installed in the cloud environment because GitHub downloads are blocked, so bundles
+are deployed from the Mac). The scheduled bronze and silver job lives in `transform/`.
 
 | Script | What it does |
 |---|---|
