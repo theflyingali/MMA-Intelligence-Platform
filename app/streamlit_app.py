@@ -144,13 +144,15 @@ def title_badge(row: pd.Series) -> str:
 
 
 def last_fight_cell(row: dict[str, Any] | None, fighter_id: int, orgs: list[str]) -> str:
-    """'Win vs Opponent' over a muted 'date · method' line linking to the fight."""
+    """'def. Opponent' (or 'Lost to', 'Draw vs') over a muted 'date · method' line linking to the fight."""
     lf = d.last_fight(row, fighter_id)
     if lf is None:
         return d.DASH
-    css = {"Win": "res-win", "Loss": "res-loss"}.get(lf.result, "")
+    lead = d.esc(d.last_fight_lead(lf.result))
+    if lf.result == "Loss":
+        lead = f'<span class="res-loss">{lead}</span>'
     detail = " · ".join(x for x in (lf.date, lf.method, lf.title) if x and x != d.DASH)
-    return (f'<span class="{css}">{d.esc(lf.result)}</span> vs {fighter_cell(lf.opponent_id, lf.opponent_name, orgs)}'
+    return (f'{lead} {fighter_cell(lf.opponent_id, lf.opponent_name, orgs)}'
             f'<br><span class="muted nowrap" style="font-size:.8rem">'
             f'{d.link(detail, d.href("fight", orgs, id=int(lf.bout_id)))}</span>')
 

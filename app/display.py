@@ -510,3 +510,8 @@ def last_fight(row: Mapping[str, Any] | None, fighter_id: int) -> LastFight | No
                      opp_id, opp_name, fmt_date(row.get("event_starts_at")),
                      method_label(row.get("method_normalized"), None, row.get("method")),
                      title_kind_label(row.get("title_kind")))
+
+
+def last_fight_lead(result: str) -> str:
+    """Words before the opponent: 'def.' for a win (the app's usual wording), else what happened."""
+    return {"Win": "def.", "Loss": "Lost to", "Draw": "Draw vs", "No contest": "No contest vs"}.get(result, "vs")
