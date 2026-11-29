@@ -43,6 +43,12 @@ disappear. Child tables are written first and each parent table last, so a run t
 is simply picked up again. Run silver after bronze has finished.
 
 ## Run
+Without the Databricks CLI (cloud session or laptop): `python scripts/run_job_once.py silver -- --source-schema=bronze --target-schema=silver --dry-run=true` (see `scripts/README.md`).
+
+A dry run on an up-to-date silver still reports a few changed rows (2026-11-29: 764 fights, 5 odds events).
+That is expected: fights whose round data is empty (the played bouts without round stats) and events with no
+odds never leave a row in silver, so they are re-checked on every run. It is cheap and harmless.
+
 Test run (job defaults): `source_schema=bronze_dev`, `target_schema=silver_dev`.
 
 ```bash
