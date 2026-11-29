@@ -82,7 +82,10 @@ class TitleEvent:
 
 
 def load_events(path: Path = EVENTS_FILE) -> list[TitleEvent]:
-    """Read the curated title changes."""
+    """Read the curated title changes. A missing file is an error (an upload that left it out would
+    otherwise build wrong reigns without complaint); tests pass `--title-events none` instead."""
+    if not path.exists():
+        raise FileNotFoundError(f"curated title events not found: {path}")
     out = []
     for r in _rows(path):
         if r["event_type"] not in EVENT_TYPES:

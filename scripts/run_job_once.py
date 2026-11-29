@@ -59,9 +59,10 @@ def remote_dir(layer: str) -> str:
 
 
 def python_files(layer: Layer, repo: Path = REPO) -> list[tuple[str, Path]]:
-    """(path relative to the layer folder, local file) for every .py file to upload."""
+    """(path relative to the layer folder, local file) for every file the job needs: code and curated data (.csv)."""
     root = repo / layer.folder
-    return [(p.relative_to(root).as_posix(), p) for p in sorted(root.rglob("*.py")) if "__pycache__" not in p.parts]
+    return [(p.relative_to(root).as_posix(), p) for p in sorted(root.rglob("*"))
+            if p.is_file() and p.suffix in (".py", ".csv") and "__pycache__" not in p.parts]
 
 
 def main(argv: list[str]) -> int:

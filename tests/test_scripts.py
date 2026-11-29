@@ -41,3 +41,8 @@ def test_ddl_results_without_rows_do_not_crash():
     assert run_sql.rows_of(Result()) == []
     Result.data_array = [["a", "1"]]
     assert run_sql.rows_of(Result()) == [["a", "1"]]
+
+
+def test_silver_upload_includes_the_curated_title_data():
+    names = [rel for rel, _ in run_job_once.python_files(run_job_once.LAYERS["silver"])]
+    assert "ufcal_silver/data/ufc_title_events.csv" in names and "ufcal_silver/data/ufc_title_bout_overrides.csv" in names
