@@ -285,3 +285,14 @@ def test_sort_champions_by_column_with_division_as_tiebreak():
     assert list(d.sort_champions(cur, "days", True)["fighter_name"]) == ["Now", "Stopgap", "Heavy"]
     assert list(d.sort_champions(cur, "champion", False)["fighter_name"]) == ["Heavy", "Now", "Stopgap"]
     assert list(d.sort_champions(cur, "defences", True)["fighter_name"]) == ["Now", "Heavy", "Stopgap"]
+
+
+def test_last_fight_from_the_champions_side_and_missing():
+    row = dict(bout_id=9, event_starts_at=pd.Timestamp("2026-08-15"), outcome="b_win", fighter_a_id=7,
+               fighter_a_name="Challenger", fighter_b_id=1, fighter_b_name="Champ", winner_fighter_id=1,
+               method="Decision", method_normalized="decision_unanimous", finish_detail=None, title_kind="undisputed")
+    lf = d.last_fight(row, 1)
+    assert (lf.result, lf.opponent_name, lf.date, lf.method, lf.title) == (
+        "Win", "Challenger", "15 Aug 2026", "Decision (unanimous)", "Title fight")
+    assert d.last_fight(dict(row, title_kind=None, outcome="draw", winner_fighter_id=None), 1).result == "Draw"
+    assert d.last_fight(None, 1) is None and d.last_fight({"bout_id": None}, 1) is None

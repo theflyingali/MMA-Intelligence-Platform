@@ -122,3 +122,19 @@ FROM title_reign
 ORDER BY division_slug, belt, won_on
 LIMIT 2000
 """
+
+# The latest played bout of each current champion (any organisation), for the "Last fight" column on the
+# Champions page. One row per current reign holder: about a dozen rows.
+CHAMPION_LAST_FIGHTS = """
+SELECT champion_id, bout_id, event_starts_at, outcome, fighter_a_id, fighter_a_name, fighter_b_id, fighter_b_name,
+       winner_fighter_id, method, method_normalized, finish_detail, title_kind
+FROM (
+  SELECT c.fighter_id AS champion_id, b.*,
+         row_number() OVER (PARTITION BY c.fighter_id ORDER BY b.event_starts_at DESC, b.ordering DESC) AS rn
+  FROM (SELECT DISTINCT fighter_id FROM title_reign WHERE ended_on IS NULL) c
+  JOIN bout b ON c.fighter_id IN (b.fighter_a_id, b.fighter_b_id)
+  WHERE b.outcome <> 'cancelled'
+) t
+WHERE rn = 1
+LIMIT 100
+"""
