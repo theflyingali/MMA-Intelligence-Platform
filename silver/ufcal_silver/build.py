@@ -10,10 +10,13 @@ bouts, a re-fetched fight its rounds, and so on, so removed rows do not linger.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any
 
 from . import schemas
 from .corner import CORNER_RELIABLE_FROM
+from .reigns import (DIVISION_PATTERN, EVENTS_FILE, INTERIM_PATTERN, SUPERFIGHT_PATTERN, build_reigns,
+                     load_bout_overrides, load_events)
 from .titles import CANCELLED_PATTERN, CONTENDER_PATTERN, KNOWN_NON_SPONSOR_LEADS, LEAD_PATTERN, SPONSOR_PATTERN
 
 log = logging.getLogger("ufcal_silver")
@@ -28,6 +31,8 @@ TABLES: dict[str, tuple[tuple[str, ...], str | None, str | None]] = {
     "fighter": (("fighter_id",), None, None),
     "fighter_record": (("fighter_id", "record_type"), "fighter_id", "_chg_fighters"),
     "fighter_image": (("fighter_id", "position"), "fighter_id", "_chg_fighters"),
+    # Rebuilt in full from silver bouts on every run (see title_reign_rows), never merged.
+    "title_reign": (("reign_id",), None, None),
 }
 # Bronze table behind each "changed" set, and the silver table + column that records what was built.
 SOURCES = {
@@ -108,6 +113,24 @@ def event_rows(ev: Any) -> Any:
     )
 
 
+def title_kind_expr(is_title: Any, weight_class: Any, bout_id: Any) -> Any:
+    """Kind of title bout (rules in reigns.py): undisputed, interim, superfight or tournament_final; null if not a title.
+
+    Curated corrections (data/ufc_title_bout_overrides.csv) win. A change to that file needs a full refresh.
+    """
+    from pyspark.sql import functions as F
+
+    wc = F.coalesce(weight_class, F.lit(""))
+    expr = (F.when(~F.coalesce(is_title, F.lit(False)), F.lit(None).cast("string"))
+            .when(wc.rlike(INTERIM_PATTERN), "interim")
+            .when(wc.rlike(SUPERFIGHT_PATTERN), "superfight")
+            .when(wc.rlike(DIVISION_PATTERN), "undisputed")
+            .otherwise("tournament_final"))
+    for bid, kind in load_bout_overrides().items():
+        expr = F.when(bout_id == bid, F.lit(kind)).otherwise(expr)
+    return expr
+
+
 def bout_rows(ev: Any) -> Any:
     from pyspark.sql import functions as F
 
@@ -138,6 +161,7 @@ def bout_rows(ev: Any) -> Any:
         b["ordering"].alias("ordering"), b["card_section"].alias("card_section"),
         b["sport"].alias("sport"), b["weight_class"].alias("weight_class"),
         b["division_slug"].alias("division_slug"), b["is_title"].alias("is_title"),
+        title_kind_expr(b["is_title"], b["weight_class"], b["id"]).alias("title_kind"),
         b["is_main"].alias("is_main"), b["scheduled_rounds"].alias("scheduled_rounds"),
         b["status"].alias("status"), outcome.alias("outcome"),
         a_id.alias("fighter_a_id"), b["fighter_a"]["name"].alias("fighter_a_name"),
@@ -165,7 +189,7 @@ def fighter_bout_rows(bouts: Any) -> Any:
             F.lit(corner).alias("corner"),
             F.when(F.col("outcome") == win, "win").when(F.col("outcome") == loss, "loss")
             .when(F.col("outcome") == "draw", "draw").otherwise("no_contest").alias("result"),
-            "event_id", "org", "event_starts_at", "weight_class", "is_title", "is_main",
+            "event_id", "org", "event_starts_at", "weight_class", "is_title", "title_kind", "is_main",
             "scheduled_rounds", "method_normalized", "end_round", "end_time_seconds",
             "is_contender_series", "corner_reliable", "_bronze_ingested_at",
         )
@@ -287,6 +311,51 @@ def fighter_image_rows(fi: Any) -> Any:
         ("fighter_id", "position"))
 
 
+TITLE_REIGN_SCHEMA = (
+    "reign_id string, org string, division_slug string, belt string, reign_number int, fighter_id bigint, "
+    "fighter_name string, won_on date, won_bout_id bigint, won_how string, defences int, title_fights int, "
+    "last_title_win_on date, ended_on date, ended_bout_id bigint, end_reason string"
+)
+
+
+def title_reign_rows(spark: Any, catalog: str, tgt: str, title_events: str = "default") -> Any:
+    """UFC title reigns, rebuilt in full from silver `bout` and `event` plus the curated title changes.
+
+    Reads the merged silver tables (a few hundred title bouts), so it must run after they are written.
+    Dates are the event's local date, which is how reign lengths are usually counted.
+    """
+    from pyspark.sql import functions as F
+
+    b, e = spark.table(tname(catalog, tgt, "bout")), spark.table(tname(catalog, tgt, "event"))
+    local_date = F.to_date(F.from_utc_timestamp(F.col("starts_at"), F.coalesce(F.col("tz"), F.lit("UTC"))))
+    rows = (b.join(e.select("event_id", local_date.alias("event_date")), "event_id")
+            .where((F.col("org") == "ufc") & ~F.col("is_contender_series") & (F.col("outcome") != "cancelled")
+                   & F.col("title_kind").isin("undisputed", "interim"))
+            .select("bout_id", "event_date", "division_slug", F.col("title_kind").alias("kind"), "outcome",
+                    "fighter_a_id", "fighter_a_name", "fighter_b_id", "fighter_b_name", "winner_fighter_id")
+            .collect())
+    bouts = [dict(r.asDict(), event_starts_at=r["event_date"]) for r in rows]
+    events = [] if title_events == "none" else load_events(EVENTS_FILE if title_events == "default" else Path(title_events))
+    reigns = build_reigns(bouts, events)
+    numbers: dict[tuple[str, str], int] = {}
+    out = []
+    for r in sorted(reigns, key=lambda x: (x.division_slug, x.belt, x.won_at)):
+        n = numbers[(r.division_slug, r.belt)] = numbers.get((r.division_slug, r.belt), 0) + 1
+        day = lambda ts: ts.date() if ts else None  # noqa: E731
+        out.append((f"ufc-{r.division_slug}-{r.belt}-{n}", "ufc", r.division_slug, r.belt, n, int(r.fighter_id),
+                    r.fighter_name, day(r.won_at), r.won_bout_id, r.won_how, r.defences, len(r.title_fights),
+                    day(r.last_title_win_at), day(r.ended_at), r.ended_bout_id, r.end_reason))
+    return spark.createDataFrame(out, TITLE_REIGN_SCHEMA)
+
+
+def rebuild_table(spark: Any, catalog: str, tgt: str, table: str, df: Any) -> dict[str, int]:
+    """Replace a small derived table's contents in one write."""
+    target = tname(catalog, tgt, table)
+    ensure_table(spark, target, df)
+    df.write.format("delta").mode("overwrite").saveAsTable(target)
+    return {"rows": spark.table(target).count()}
+
+
 def dedupe(df: Any, keys: tuple[str, ...]) -> Any:
     """One row per key (the latest fetch), so a drifted payload cannot make MERGE see duplicate sources."""
     from pyspark.sql import Window
@@ -346,7 +415,8 @@ def merge_table(spark: Any, catalog: str, tgt: str, table: str, df: Any) -> dict
             "deleted_before_reload": deleted}
 
 
-def run_build(spark: Any, catalog: str, src: str, tgt: str, full_refresh: bool, dry_run: bool) -> dict[str, Any]:
+def run_build(spark: Any, catalog: str, src: str, tgt: str, full_refresh: bool, dry_run: bool,
+              title_events: str = "default") -> dict[str, Any]:
     """Build every silver table from bronze. Children first; each parent table last."""
     from pyspark.sql import functions as F
 
@@ -382,6 +452,8 @@ def run_build(spark: Any, catalog: str, src: str, tgt: str, full_refresh: bool, 
     merged["bout"] = merge_table(spark, catalog, tgt, "bout", bouts)
     merged["fighter_bout"] = merge_table(spark, catalog, tgt, "fighter_bout", fighter_bout_rows(bouts))
     merged["event"] = merge_table(spark, catalog, tgt, "event", event_rows(ev))
+    merged["title_reign"] = rebuild_table(spark, catalog, tgt, "title_reign",
+                                          title_reign_rows(spark, catalog, tgt, title_events))
     report["merged"] = merged
     return report
 
@@ -413,6 +485,8 @@ def dq_report(spark: Any, catalog: str, tgt: str) -> dict[str, Any]:
             f"(SELECT 1 FROM {t['fighter']} f WHERE f.fighter_id = fb.fighter_id)"),
         "fighters_without_dob": one(f"SELECT count(*) FROM {t['fighter']} WHERE dob IS NULL"),
         "fighters_with_image": one(f"SELECT count(DISTINCT fighter_id) FROM {t['fighter_image']}"),
+        "title_reigns_unrecorded_end": one(f"SELECT count(*) FROM {t['title_reign']} WHERE end_reason = 'unrecorded'"),
+        "title_bouts_by_kind": None,
         "images_without_credit": one(
             f"SELECT count(*) FROM {t['fighter_image']} WHERE artist IS NULL OR license IS NULL"),
     }
@@ -434,4 +508,6 @@ def dq_report(spark: Any, catalog: str, tgt: str) -> dict[str, Any]:
         f"SELECT count(*) FROM (SELECT org, year(event_starts_at) y FROM {t['bout']} "
         "WHERE corner_reliable AND outcome IN ('a_win','b_win') GROUP BY 1, 2 "
         "HAVING count(*) >= 30 AND avg(CASE WHEN outcome = 'a_win' THEN 1.0 ELSE 0.0 END) > 0.8)")
+    checks["title_bouts_by_kind"] = {r[0]: int(r[1]) for r in spark.sql(
+        f"SELECT coalesce(title_kind, 'none'), count(*) FROM {t['bout']} WHERE is_title GROUP BY 1").collect()}
     return {"row_counts": counts, "checks": checks, "a_win_share_by_corner_reliable": a_share, "titles": titles}

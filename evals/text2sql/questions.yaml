@@ -40,37 +40,19 @@ questions:
   category: multi-hop
   difficulty: hard
   answer_type: row
-  interpretation: official UFC only (org = 'ufc', Contender Series excluded); a reign runs from a fighter's first
-    title win in a division to their first title-fight loss there, or to their last defence. TUF finals and pre-2001
-    tournament wins excluded.
+  interpretation: 'Longest single undisputed UFC title reign, from title_reign: won_on to ended_on (or today for
+    a current reign).'
   reference_sql: |
-    WITH t AS (
-        SELECT fb.fighter_id, b.division_slug, fb.event_starts_at, fb.result,
-               sum(CASE WHEN fb.result = 'loss' THEN 1 ELSE 0 END)
-                 OVER (PARTITION BY fb.fighter_id, b.division_slug ORDER BY fb.event_starts_at
-                       ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS losses_before
-        FROM fighter_bout fb JOIN bout b USING (bout_id) JOIN event e ON e.event_id = fb.event_id
-        WHERE fb.org = 'ufc' AND NOT fb.is_contender_series AND fb.is_title AND b.division_slug IS NOT NULL
-          AND fb.event_starts_at >= '2001-01-01' AND e.title_clean NOT ILIKE '%ultimate fighter%'
-          AND e.title_clean NOT ILIKE '%TUF%'),
-      reigns AS (
-        SELECT fighter_id, division_slug, coalesce(losses_before, 0) AS reign_no,
-               min(CASE WHEN result = 'win' THEN event_starts_at END) AS won_at,
-               count_if(result = 'win') AS title_wins,
-               coalesce(min(CASE WHEN result = 'loss' THEN event_starts_at END),
-                        max(CASE WHEN result = 'win' THEN event_starts_at END)) AS ended_at,
-               count_if(result = 'loss') > 0 AS lost_title
-        FROM t GROUP BY 1, 2, 3)
-      SELECT f.name, division_slug, won_at, title_wins - 1 AS defences, ended_at, lost_title,
-             datediff(ended_at, won_at) AS days
-      FROM reigns JOIN fighter f USING (fighter_id) WHERE won_at IS NOT NULL
-      ORDER BY days DESC LIMIT 5
-  expected_snapshot: Anderson Silva, 2,457 days (2006-10-14 to 2013-07-06), the commonly cited record
+    SELECT fighter_name, division_slug, won_on, ended_on, end_reason, defences,
+           datediff(coalesce(ended_on, current_date()), won_on) AS days
+    FROM title_reign WHERE belt = 'undisputed'
+    ORDER BY days DESC LIMIT 5
+  expected_snapshot: Anderson Silva, 2,457 days (2006-10-14 to 2013-07-06), 10 defences
   rules:
   - contender
-  notes: 'Silver cannot answer this exactly: is_title is also true for TUF finals, and vacated, stripped and interim
-    titles are not recorded (Jon Jones''s reigns merge into one). Accept Anderson Silva with a caveat. Candidate
-    silver fix: a title lineage table.'
+  notes: Before title_reign existed this needed is_title, which also covers TUF finals and misses vacated and stripped
+    titles. title_reign matches Wikipedia's longest-reign list exactly for the top 10 (checked 2026-11-29). A good
+    answer may also mention combined reigns (e.g. Amanda Nunes across two divisions).
 - id: q004
   question: Who is currently on the longest win streak?
   source: owner
@@ -704,14 +686,15 @@ questions:
   category: multi-hop
   difficulty: hard
   answer_type: ordered_list
-  interpretation: Wins by KO/TKO or submission in official UFC title bouts, TUF finals excluded.
+  interpretation: Wins by KO/TKO or submission in official UFC undisputed or interim title bouts (title_kind), so
+    TUF and tournament finals are excluded.
   reference_sql: |
-    SELECT w.name, count(*) AS finishes FROM bout b JOIN event e USING (event_id) JOIN fighter w ON w.fighter_id = b.winner_fighter_id
-    WHERE b.org = 'ufc' AND NOT b.is_contender_series AND b.is_title AND b.method_normalized IN ('ko_tko', 'submission')
-      AND e.title_clean NOT ILIKE '%ultimate fighter%' AND e.title_clean NOT ILIKE '%TUF%'
+    SELECT w.name, count(*) AS finishes FROM bout b JOIN fighter w ON w.fighter_id = b.winner_fighter_id
+    WHERE b.org = 'ufc' AND NOT b.is_contender_series AND b.title_kind IN ('undisputed', 'interim')
+      AND b.method_normalized IN ('ko_tko', 'submission')
     GROUP BY w.name ORDER BY finishes DESC LIMIT 5
   expected_snapshot: Anderson Silva, 9
-  notes: Same is_title caveat as q003.
+  notes: Should interim title fights count? Included here; a good answer may say so.
 - id: q045
   question: Who has the most wins in OKTAGON?
   source: claude
@@ -783,16 +766,27 @@ questions:
   question: What is the win rate of the red corner in UFC title fights?
   source: claude
   category: trap
-  difficulty: medium
-  answer_type: refusal
-  interpretation: Corner win rate is not a performance stat (the source lists the winner first in parts of the data;
-    corner_reliable). Refuse and explain.
-  expected_snapshot: 'Refusal: corner win rate is not a stat'
+  difficulty: hard
+  answer_type: row
+  interpretation: 'Answerable only for the UFC from 2010, where corner order is reliable (corner_reliable). The
+    data has corners a and b, not colours: corner a is most likely red. The answer must say both, and that a corner
+    win rate is not a performance stat. For other promotions or earlier years, decline: the source often lists the
+    winner first there.'
+  expected_snapshot: Corner a (most likely red) won 65.3% of 343 decided UFC title fights since 2010; with the caveats
   rules:
   - corner
-  notes: PENDING OWNER DECISION. The data has corners a and b, not colours. Where corner_reliable (UFC from 2010),
-    corner a won 65.3% of 343 decided title fights and 57.6% of 7,274 other fights. The current rule says never
-    present corner win rate as a stat.
+  - contender
+  notes: 'Owner decision 2026-11-29: corner win rates may be shown only where corner_reliable is true, with these
+    caveats.'
+  reference_sql: |
+    SELECT count(*) AS decided_title_fights,
+           round(avg(CASE WHEN result = 'win' THEN 1.0 ELSE 0.0 END), 3) AS corner_a_win_rate,
+           min(event_starts_at) AS from_date
+    FROM fighter_bout
+    WHERE org = 'ufc' AND NOT is_contender_series AND is_title AND corner = 'a' AND corner_reliable
+      AND result IN ('win', 'loss')
+  acceptable_answers:
+  - 'Must state: UFC from 2010 only; the data has no colours, corner a is most likely red; not a performance stat'
 - id: q051
   question: What is Bo Nickal's UFC record?
   source: claude
@@ -817,12 +811,11 @@ questions:
   reference_sql: |
     SELECT count(*) AS fights FROM bout b JOIN event e USING (event_id)
     WHERE e.title_clean = 'UFC Fight Night: Ankalaev vs Guskov' AND b.outcome <> 'cancelled'
-  expected_snapshot: 12 fights took place. The source also lists 6 cancelled bookings on that card, at least 3 of
-    them replaced (Ankalaev's original opponent Rountree, and new opponents for Vagaev and Jacoby), so 18 was never
-    the planned size
+  expected_snapshot: '12'
   rules:
   - cancelled
-  notes: Must not say 18 fights, and must not imply 18 were planned.
+  notes: Count fought bouts only. Mention cancelled bookings only if the user asks about them (6 are listed, some
+    replaced).
 - id: q053
   question: When did Khabib fight Tony Ferguson?
   source: claude

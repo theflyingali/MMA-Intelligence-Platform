@@ -7,12 +7,13 @@ from typing import Any
 
 
 def bout(bid: int, a: int, b: int, status: str = "completed", winner: int | None = None,
-         method_norm: str | None = "ko_tko", method: str | None = "KO/TKO", rnd: int | None = 2) -> dict[str, Any]:
+         method_norm: str | None = "ko_tko", method: str | None = "KO/TKO", rnd: int | None = 2,
+         is_title: bool = False, weight_class: str = "Welterweight") -> dict[str, Any]:
     result = None if status == "cancelled" else {
         "winner_fighter_id": winner, "method": method, "method_normalized": method_norm, "finish_detail": None,
         "round": rnd, "time": "2:32", "time_seconds": 152, "details": None}
-    return {"id": bid, "ordering": 1, "card_section": "main", "sport": "mma", "weight_class": "Welterweight",
-            "division_slug": "welterweight", "is_title": False, "is_main": bid % 100 == 0, "scheduled_rounds": 3,
+    return {"id": bid, "ordering": 1, "card_section": "main", "sport": "mma", "weight_class": weight_class,
+            "division_slug": "welterweight", "is_title": is_title, "is_main": bid % 100 == 0, "scheduled_rounds": 3,
             "status": status, "fighter_a": {"id": a, "slug": f"f{a}", "name": f"Fighter {a}"},
             "fighter_b": {"id": b, "slug": f"f{b}", "name": f"Fighter {b}"}, "result": result,
             "referee": "Ref", "bonus": None}

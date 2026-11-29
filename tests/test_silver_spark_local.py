@@ -43,7 +43,7 @@ def put(root: Path, rel: str, response: dict, fetched_at: str = "2026-10-30T08:0
 def landing(tmp_path_factory) -> Path:
     root = tmp_path_factory.mktemp("landing_silver") / "ufcalendar"
     put(root, f"event/{D1}/10.json", event(10, "ufc", "ufc-331-2026-01-01", "Crypto.com UFC 331", [
-        bout(100, 1, 2, winner=1), bout(101, 3, 4, status="cancelled"),
+        bout(100, 1, 2, winner=1, is_title=True), bout(101, 3, 4, status="cancelled"),
         bout(102, 5, 6, winner=None, method_norm="draw", method="Draw (Majority)", rnd=3)]))
     put(root, f"event/{D1}/11.json", event(11, "ufc", "ufc-dwcs-95-2026-10-06", "Dana White's Contender Series 95",
                                           [bout(200, 7, 8, winner=8)]))
@@ -65,7 +65,8 @@ def bronze(spark, root: Path) -> None:
 
 def silver(spark, capsys, *extra: str) -> dict:
     capsys.readouterr()
-    assert silver_main(["--catalog", CAT, "--source-schema", BRZ, "--target-schema", SLV, *extra], spark=spark) == 0
+    assert silver_main(["--catalog", CAT, "--source-schema", BRZ, "--target-schema", SLV, "--title-events", "none",
+                        *extra], spark=spark) == 0
     return json.loads(capsys.readouterr().out)
 
 
@@ -79,7 +80,8 @@ def test_bronze_to_silver_incremental_refetch_and_full_refresh(spark, landing, c
     assert first["changed_bronze_rows"] == {"events": 3, "fights": 3, "odds": 2, "fighters": 8}
     counts = first["data_quality"]["row_counts"]
     assert counts == {"event": 3, "bout": 5, "fighter_bout": 8, "round_stats": 12, "odds": 4, "fighter": 8,
-                      "fighter_record": 24, "fighter_image": 2}
+                      "fighter_record": 24, "fighter_image": 2,
+                      "title_reign": 1}
 
     # Events: sponsor stripped but kept, contender flag from the slug, official only for non-DWCS UFC.
     ev = {r["event_id"]: r for r in rows(spark, "event")}
@@ -111,6 +113,14 @@ def test_bronze_to_silver_incremental_refetch_and_full_refresh(spark, landing, c
     assert f[2]["dob"] is None and f[2]["height_cm"] is None
     rec = {r["record_type"]: r["record"] for r in rows(spark, "fighter_record", "fighter_id = 1")}
     assert rec == {"pro_mma": "6-1-0", "ufc": "2-1", "amateur_mma": "3-0"}
+
+    # Title fights: kind from the weight class; one reign for the winner of the title bout.
+    assert {r["bout_id"]: r["title_kind"] for r in rows(spark, "bout")}[100] == "undisputed"
+    assert rows(spark, "fighter_bout", "bout_id = 102")[0]["title_kind"] is None
+    reign = rows(spark, "title_reign")
+    assert [(r["fighter_id"], r["belt"], str(r["won_on"]), r["end_reason"]) for r in reign] == [
+        (1, "undisputed", "2026-10-17", "current")]
+    assert first["data_quality"]["checks"]["title_bouts_by_kind"] == {"undisputed": 1}
 
     # Photos: one row each, in source order, credit kept; the one without a URL is dropped.
     img = rows(spark, "fighter_image", order="fighter_id, position")
@@ -147,7 +157,7 @@ def test_bronze_to_silver_incremental_refetch_and_full_refresh(spark, landing, c
 
     # Re-fetch of event 10: bout 101 removed from the card, bout 100 result changed, new title.
     put(landing, "event/ingest_date=2026-11-22/10.json", event(10, "ufc", "ufc-331-2026-01-01", "Crypto.com UFC 331: Updated", [
-        bout(100, 1, 2, winner=2), bout(102, 5, 6, winner=None, method_norm="draw", method="Draw (Majority)", rnd=3)]),
+        bout(100, 1, 2, winner=2, is_title=True), bout(102, 5, 6, winner=None, method_norm="draw", method="Draw (Majority)", rnd=3)]),
         "2026-11-22T12:00:00Z")
     bronze(spark, landing)
     third = silver(spark, capsys)
@@ -158,6 +168,8 @@ def test_bronze_to_silver_incremental_refetch_and_full_refresh(spark, landing, c
     assert {r["result"] for r in rows(spark, "fighter_bout", "bout_id = 100")} == {"win", "loss"}
     assert [r["result"] for r in rows(spark, "fighter_bout", "bout_id = 100 AND fighter_id = 2")] == ["win"]
     assert third["data_quality"]["row_counts"]["bout"] == 4
+    # The re-fetched title result moves the reign: title_reign is rebuilt from silver on every run.
+    assert [(r["fighter_id"], r["end_reason"]) for r in rows(spark, "title_reign")] == [(2, "current")]
 
     # Full refresh rebuilds the same tables from bronze alone.
     def snapshot() -> dict[str, list[dict]]:

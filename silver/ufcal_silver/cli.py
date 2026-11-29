@@ -33,6 +33,9 @@ def build_parser() -> argparse.ArgumentParser:
     for name, help_ in (("--full-refresh", "delete and rebuild every silver table from bronze"),
                         ("--dry-run", "count changed bronze rows; write nothing")):
         p.add_argument(name, type=_flag, nargs="?", const=True, default=False, help=help_)
+    p.add_argument("--title-events", default="default",
+                   help="curated UFC title changes CSV: 'default' (ufcal_silver/data/ufc_title_events.csv), "
+                        "'none' (tests), or a path")
     p.add_argument("--run-id", default=None)
     return p
 
@@ -54,7 +57,7 @@ def main(argv: list[str], spark: Any = None) -> int:
         "full_refresh": args.full_refresh, "dry_run": args.dry_run,
     }
     report.update(build.run_build(spark, args.catalog, args.source_schema, args.target_schema,
-                                  args.full_refresh, args.dry_run))
+                                  args.full_refresh, args.dry_run, title_events=args.title_events))
     if not args.dry_run:
         report["data_quality"] = build.dq_report(spark, args.catalog, args.target_schema)
     report["finished_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

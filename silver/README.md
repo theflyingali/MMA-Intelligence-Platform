@@ -15,6 +15,7 @@ payload, so silver can always be rebuilt (`--full-refresh`).
 | `fighter` | fighter | Inches to cm, `dob` as a date, numeric career stats, power index, UFC and pro MMA records |
 | `fighter_record` | fighter and record type | Long format from `records`, which is keyed by type (`pro_mma`, `ufc`, `amateur_mma`, ...) |
 | `fighter_image` | fighter and position | Photos from `images` (Wikimedia Commons / CC only, 771 for 340 fighters on 2026-11-26). `artist` and `license` must be shown with the photo; the DQ report counts photos without them (`images_without_credit`) |
+| `title_reign` | UFC title reign | One row per undisputed or interim reign: `won_on`, `ended_on` (null while current), `end_reason` (`lost`, `vacated`, `stripped`, `promoted`, `unified`, `current`, or `unrecorded` for a gap), `defences`, `won_how` (`title_fight`, `promoted`, `awarded`). Rebuilt in full on every run from `bout` plus two curated files (below). Dates are the event's local date. Reign length: `datediff(coalesce(ended_on, current_date()), won_on)` |
 
 Every row carries `fetched_at` and `_bronze_ingested_at`.
 
@@ -34,6 +35,20 @@ Every row carries `fetched_at` and `_bronze_ingested_at`.
   on some DWCS Brazil events). `is_official_ufc` is UFC and not Contender Series.
 - **Unexpected values** are never guessed: an unrecognised bout status gives `outcome = 'unknown'`,
   counted in the data-quality report.
+
+## Title fights and reigns
+- **`title_kind`** on `bout` and `fighter_bout`: `undisputed`, `interim`, `superfight` (1995 to 1996) or
+  `tournament_final` (TUF finals, Road to UFC, 1990s one-night tournaments), from the source's raw weight class.
+  Use it instead of `is_title`, which is true for all four. Non-UFC title bouts get the same rules but are not
+  reviewed yet.
+- **Curated files** in `ufcal_silver/data/` (sourced from Wikipedia's list of UFC champions, 2026-11-29):
+  `ufc_title_events.csv` holds what the source does not record (vacated, stripped, interim promoted to
+  undisputed, awarded at the WEC and Strikeforce mergers); `ufc_title_bout_overrides.csv` corrects title bouts
+  the source labels wrongly (one today). Every curated row is checked when silver builds: the named fighter must
+  hold that belt on that date, or the build fails. A new vacancy shows up as `title_reigns_unrecorded_end` in the
+  data-quality report: add a row to the events file, then run silver (no full refresh needed; an overrides change
+  needs one).
+- Checked against Wikipedia: all 11 current champions and the top 10 longest reigns match to the day.
 
 ## How it stays incremental
 A bronze row is processed when silver has nothing built from that key, or bronze's `ingested_at` is
