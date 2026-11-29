@@ -3,6 +3,7 @@
 # Run:     databricks bundle run ufcalendar_incremental
 # Auth: no profile is set here, so the CLI uses DATABRICKS_HOST and DATABRICKS_TOKEN when present (cloud sessions).
 # On the laptop add `-p mma` to each command, or `export DATABRICKS_CONFIG_PROFILE=mma`.
+# Deploy transform/ (job ufcal-bronze-silver) first: the incremental job looks it up by name.
 bundle:
   name: mma-intelligence
 
@@ -29,6 +30,10 @@ variables:
   incremental_budget:
     description: Max API requests per incremental run
     default: "100"
+  bronze_silver_job_id:
+    description: The ufcal-bronze-silver job (transform/databricks.yml), started after each incremental ingest
+    lookup:
+      job: ufcal-bronze-silver
   backfill_schedule_status:
     description: PAUSED or UNPAUSED. UNPAUSED only while the key is on Hobby or above (Hobby until 2026-12-22).
     default: PAUSED
@@ -40,8 +45,13 @@ resources:
       description: >-
         Recent UFC events, odds, round stats and fighters into the landing volume.
         Incremental via the manifest; safe on the free plan (about 1 request when nothing changed).
+        After a successful ingest, task refresh runs ufcal-bronze-silver (bronze, silver, check);
+        a failure there fails this run too.
       max_concurrent_runs: 1
       timeout_seconds: 3600
+      email_notifications:
+        on_failure:
+          - ${workspace.current_user.userName}
       schedule:
         quartz_cron_expression: "0 0 6 */3 * ?"  # 06:00 on every third day of the month
         timezone_id: Europe/Amsterdam
@@ -59,6 +69,11 @@ resources:
               - --output-dir=${var.landing_dir}
               - --log-dir=/tmp/ufcalendar_logs
               - --secret-scope=mma
+        - task_key: refresh
+          depends_on:
+            - task_key: ingest
+          run_job_task:
+            job_id: ${var.bronze_silver_job_id}
       environments:
         - environment_key: ingest_env
           spec:

@@ -64,25 +64,14 @@ A dry run on an up-to-date silver still reports a few changed rows (2026-11-29: 
 That is expected: fights whose round data is empty (the played bouts without round stats) and events with no
 odds never leave a row in silver, so they are re-checked on every run. It is cheap and harmless.
 
-Test run (job defaults): `source_schema=bronze_dev`, `target_schema=silver_dev`.
+**Scheduled:** silver runs as task `silver` of the `ufcal-bronze-silver` job (`transform/`), after
+bronze, whenever `ufcalendar-incremental` ingests successfully. A third task, `check`, then fails the job
+if any `title_reign` ends `unrecorded` (a new vacancy to add to `ufc_title_events.csv`). Any failure
+(including a curated title event that no longer matches the bouts) emails the owner. Manual runs and
+`full_refresh`: see `transform/README.md`.
 
-```bash
-cd silver
-databricks bundle deploy
-databricks bundle run silver_ufcalendar --params dry_run=true     # counts only
-databricks bundle run silver_ufcalendar                           # builds silver_dev
-```
-
-## Rerun on the full dataset
-After the full bronze load (`schema=bronze`), parameters only:
-
-```bash
-databricks bundle run silver_ufcalendar --params source_schema=bronze,target_schema=silver,dry_run=true
-databricks bundle run silver_ufcalendar --params source_schema=bronze,target_schema=silver
-```
-
-Later updates: run bronze, then silver; silver reloads only what changed. Use `full_refresh=true`
-after changing a cleaning rule.
+Later updates: bronze, then silver; silver reloads only what changed. Use `full_refresh=true` after
+changing a cleaning rule.
 
 ## Data-quality report (printed every run, nothing is enforced)
 Row counts per table, events without bouts, unknown outcomes, played bouts without round stats,

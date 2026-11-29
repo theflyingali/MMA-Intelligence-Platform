@@ -1,6 +1,6 @@
 # Project Status
 
-Single source of truth for what is done, in progress and next. Kept current by the tracker session (see "How to update" below). Last updated: 2026-11-24 (bronze and silver built and loaded).
+Single source of truth for what is done, in progress and next. Kept current by the tracker session (see "How to update" below). Last updated: 2026-11-29 (bronze and silver automated after each incremental ingest).
 
 Current phase: **1. Fighter stats foundation** (ingestion, bronze and silver done; dashboard app built, with UFC title history from 2026-11-29).
 
@@ -20,8 +20,7 @@ Current phase: **1. Fighter stats foundation** (ingestion, bronze and silver don
 - 2026-11-29: Dashboard title history (branch `claude/dashboard-title-history`, PR to `main` open): Champions page (current UFC champions, reign history per division, longest reigns), champion badge and title history on profiles, title bouts labelled from `title_kind` instead of `is_title`. Built on silver's new `title_reign` table and `title_kind` column; 68 app tests pass; checked on real data at desktop and phone width.
 
 ## In progress
-- **Bronze and silver are loaded but run by hand.** No bronze or silver job exists: both were run as one-off submits from the cloud session, now wrapped in `scripts/run_job_once.py` (no CLI needed; see `scripts/README.md`). Data fetched by the incremental job reaches silver only after a manual bronze run then silver run. Automation (deploy the two bundles, chain them as one job after the incremental job) is **deferred by the owner (2026-11-24)**, not needed yet.
-- **Bronze and silver bundles are unvalidated.** `bronze/databricks.yml` and `silver/databricks.yml` have never been validated or deployed because the Databricks CLI cannot be installed in the cloud environment (GitHub downloads are blocked). Validate from the Mac before relying on them.
+- **Bronze and silver automated (deployed and verified 2026-11-29).** Bundle `transform/` deploys `ufcal-bronze-silver` (bronze, silver, then `check`, which fails on any `title_reign` ending `unrecorded`), defaults `mma.bronze` and `mma.silver`. `ufcalendar-incremental` now has tasks `ingest` then `refresh` (starts `ufcal-bronze-silver`), checked via the Jobs API; schedule unchanged (`0 0 6 */3 * ?`, UNPAUSED). Both jobs email on failure. Curated CSVs confirmed in the deployed files. Dry run then real run on 2026-11-29: SUCCESS, 205 s (bronze 107, silver 87, check 9); bronze loaded 14 refreshed files (updates only), silver row counts identical before and after (event 1,263, bout 13,239, fighter_bout 26,178, round_stats 57,321, odds 13,090, fighter 5,322, fighter_record 13,660, fighter_image 771, title_reign 173), 0 unrecorded reigns. The old `bronze/` and `silver/` bundles are removed; `scripts/run_job_once.py` stays for one-off runs. Free Edition sends job emails: the subscription notice arrived on 2026-11-29 (a real failure email is still untested). Mac CLI upgraded to 1.28.0 after the deploy.
 - **Jobs back on free-plan settings (deployed 2026-11-23).** Backfill schedule PAUSED; incremental on all four orgs (UFC, PFL, OKTAGON, RIZIN; 10 latest events each) with budget 100, 8/min (every third day, 06:00 Amsterdam, UNPAUSED). Watch monthly usage; fall back to `incremental_orgs=ufc` if the 1,000 free requests run short.
 - **Offline backup of the raw data (2026-11-23).** The `landing-snapshot` job zipped the landing folder (21,038 files, 22.5 MB, about 34 min) and the zip is committed on the orphan branch `data-snapshots` (private repo; delete that branch before making the repo public). Re-run the job and commit a new zip there now and then.
 - **Historical backfill: complete (2026-11-22).** The long run (13:57Z to 18:10Z, 13,936 of 16,000 requests, stop reason `completed`, 0 errors, 0 404s) set `history_complete` True for UFC, PFL, OKTAGON and RIZIN. Manifest: 1,263 events with odds, 13,090 bouts with round stats, 5,322 fighters. The three runs on 22 November used 19,936 requests (estimate about 19,500); 10,064 Hobby quota left until 2026-12-22.
@@ -39,7 +38,7 @@ Current phase: **1. Fighter stats foundation** (ingestion, bronze and silver don
 4. Add alerting for missed scheduled runs, or a backup trigger outside Databricks (e.g. a GitHub Actions cron calling `jobs run-now`).
 5. Phase 3 preparation: a Text2SQL eval set and baseline over silver (`fighter_bout` is the main table) before any agent ships.
 6. Phase 4 note: do not use `fighter_a`, `corner` or `a_win` as prediction features (see Known risks); use `odds` as the baseline.
-7. Deferred (owner, 2026-11-24): automate bronze and silver as one scheduled job after the incremental job.
+7. Confirm the first scheduled chained run (2026-12-01 06:00 Amsterdam): `refresh` SUCCESS and silver updated.
 
 ## Open questions
 - Can Databricks Apps be opened by users outside the workspace on Free Edition?
