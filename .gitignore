@@ -12,6 +12,8 @@ venv/
 
 # Local data (raw scrapes stay out of Git)
 data/
+# Curated reference data written by hand (no UFCalendar content) is versioned
+!silver/ufcal_silver/data/
 
 # Editors / OS
 .vscode/

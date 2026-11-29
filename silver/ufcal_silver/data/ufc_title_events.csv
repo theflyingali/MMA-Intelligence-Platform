@@ -1,0 +1,55 @@
+# UFC title changes the source does not record. Read by reigns.py; every row is checked against the title
+# history when silver builds (the named fighter must hold that belt on that date, or the build fails).
+# Source: Wikipedia, "List of UFC champions" (read 2026-11-29). Names are spelled as in mma.silver.
+# event_type: vacated | stripped | promoted (interim to undisputed) | awarded (champion without a UFC title fight).
+# Dates given only as a month on Wikipedia use the first of the month (see note).
+date,division_slug,belt,fighter,event_type,note
+1998-01-01,heavyweight,undisputed,Randy Couture,stripped,left the UFC (contract dispute); month only
+1999-06-01,heavyweight,undisputed,Bas Rutten,vacated,moved down to light heavyweight; month only
+1999-11-24,light-heavyweight,undisputed,Frank Shamrock,vacated,retired from the UFC
+2002-03-23,lightweight,undisputed,Jens Pulver,stripped,left the UFC (contract dispute)
+2002-07-26,heavyweight,undisputed,Josh Barnett,stripped,failed drug test
+2002-10-05,middleweight,undisputed,Murilo Bustamante,stripped,left the UFC for Pride
+2003-10-15,heavyweight,undisputed,Tim Sylvia,stripped,failed drug test
+2004-05-17,welterweight,undisputed,BJ Penn,stripped,left the UFC for K-1
+2005-08-12,heavyweight,undisputed,Frank Mir,stripped,inactivity after a road accident
+2005-08-12,heavyweight,interim,Andrei Arlovski,promoted,
+2007-12-08,lightweight,undisputed,Sean Sherk,stripped,failed drug test
+2010-11-20,featherweight,undisputed,Jose Aldo,awarded,WEC champion at the WEC merger
+2010-12-16,bantamweight,undisputed,Dominick Cruz,awarded,WEC champion at the WEC merger (WEC 53)
+2012-12-06,womens-bantamweight,undisputed,Ronda Rousey,awarded,inaugural champion (Strikeforce champion)
+2013-12-13,welterweight,undisputed,Georges St-Pierre,vacated,time off
+2014-01-06,bantamweight,undisputed,Dominick Cruz,vacated,injuries
+2014-01-06,bantamweight,interim,Renan Barao,promoted,
+2015-04-28,light-heavyweight,undisputed,Jon Jones,stripped,hit-and-run arrest
+2016-11-09,light-heavyweight,interim,Jon Jones,stripped,suspension after a failed drug test
+2016-11-26,featherweight,undisputed,Conor McGregor,stripped,14 days after winning the lightweight title
+2016-11-26,featherweight,interim,Jose Aldo,promoted,
+2017-06-19,womens-featherweight,undisputed,Germaine de Randamie,stripped,refused to fight Cris Cyborg
+2017-12-07,middleweight,undisputed,Georges St-Pierre,vacated,ulcerative colitis
+2017-12-07,middleweight,interim,Robert Whittaker,promoted,
+2018-04-07,lightweight,undisputed,Conor McGregor,stripped,inactivity
+2018-04-07,lightweight,interim,Tony Ferguson,stripped,injury
+2018-09-07,womens-flyweight,undisputed,Nicco Montano,stripped,withdrew from UFC 228 (weight cut)
+2018-09-08,welterweight,interim,Colby Covington,stripped,injury
+2018-12-28,light-heavyweight,undisputed,Daniel Cormier,vacated,174 days after winning the heavyweight title
+2019-03-20,bantamweight,undisputed,TJ Dillashaw,vacated,failed drug test
+2020-02-29,flyweight,undisputed,Henry Cejudo,vacated,to defend the bantamweight title
+2020-05-24,bantamweight,undisputed,Henry Cejudo,vacated,retired
+2020-08-17,light-heavyweight,undisputed,Jon Jones,vacated,salary dispute; moved to heavyweight
+2021-03-19,lightweight,undisputed,Khabib Nurmagomedov,vacated,retired (announced 2020-10-24)
+2022-05-07,lightweight,undisputed,Charles Oliveira,stripped,missed weight for UFC 274
+2022-11-23,light-heavyweight,undisputed,Jiri Prochazka,vacated,shoulder injury
+2023-01-14,heavyweight,undisputed,Francis Ngannou,stripped,left the UFC (contract dispute)
+2023-06-20,womens-bantamweight,undisputed,Amanda Nunes,vacated,retired (announced 2023-06-10)
+2023-06-20,womens-featherweight,undisputed,Amanda Nunes,vacated,retired
+2023-07-14,light-heavyweight,undisputed,Jamahal Hill,vacated,achilles rupture
+2025-04-12,featherweight,undisputed,Ilia Topuria,vacated,moved up to lightweight
+2025-06-21,heavyweight,undisputed,Jon Jones,vacated,retired
+2025-06-21,heavyweight,interim,Tom Aspinall,promoted,
+2025-06-28,lightweight,undisputed,Islam Makhachev,vacated,moved up to welterweight
+2025-10-25,womens-strawweight,undisputed,Zhang Weili,vacated,moved up to flyweight
+2026-04-11,light-heavyweight,undisputed,Alex Pereira,vacated,moved up to heavyweight
+2026-09-14,heavyweight,undisputed,Tom Aspinall,vacated,eye injuries
+2026-09-14,heavyweight,interim,Ciryl Gane,promoted,
+2026-10-03,womens-flyweight,undisputed,Valentina Shevchenko,vacated,injury

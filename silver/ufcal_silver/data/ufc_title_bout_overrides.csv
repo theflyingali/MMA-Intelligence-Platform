@@ -1,0 +1,4 @@
+# Title bouts the source labels wrongly. Read by reigns.py; overrides the kind derived from the weight class.
+# Source: Wikipedia, "List of UFC champions" (read 2026-11-29), checked against all interim title wins there.
+bout_id,title_kind,note
+66006,interim,Gane vs Pereira (2026-06-14) was for the interim heavyweight title; the source labels it undisputed
