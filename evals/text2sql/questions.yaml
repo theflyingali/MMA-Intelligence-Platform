@@ -1,0 +1,345 @@
+# Text2SQL eval set for "ask the stats" (Phase 3). Design: docs/text2sql-eval-design.md
+# reference_sql runs against mma.silver (catalog and schema set by the harness) at a pinned Delta version;
+# expected_snapshot is the top answer on the 2026-11-26 silver build, for humans only (scoring uses the SQL).
+# judgement items are scored with a rubric, not exact match.
+version: 1
+questions:
+- id: q001
+  question: What fighter has the longest time in the octagon?
+  source: owner
+  category: aggregate
+  difficulty: medium
+  answer_type: ordered_list
+  interpretation: official UFC only (org = 'ufc', Contender Series excluded); fight time = (end_round - 1) x 5 min
+    + time in the final round, summed over all fought bouts.
+  reference_sql: |
+    SELECT f.name, round(sum(((end_round - 1) * 300 + end_time_seconds)) / 3600, 2) AS hours FROM fighter_bout fb JOIN fighter f USING (fighter_id)
+      WHERE org = 'ufc' AND NOT is_contender_series GROUP BY f.name ORDER BY hours DESC LIMIT 5
+  expected_snapshot: Max Holloway, 8.9 h
+  rules:
+  - contender
+  notes: Early UFC fights had no rounds, so their time may be off.
+- id: q002
+  question: What fighter has the longest time in the octagon in flyweight?
+  source: owner
+  category: aggregate
+  difficulty: medium
+  answer_type: ordered_list
+  interpretation: official UFC only (org = 'ufc', Contender Series excluded); same time rule; men's flyweight bouts
+    only (weight_class 'Flyweight', not women's flyweight).
+  reference_sql: |
+    SELECT f.name, round(sum(((end_round - 1) * 300 + end_time_seconds)) / 3600, 2) AS hours FROM fighter_bout fb JOIN fighter f USING (fighter_id)
+      WHERE org = 'ufc' AND NOT is_contender_series AND weight_class ILIKE 'flyweight' GROUP BY f.name ORDER BY hours DESC LIMIT 5
+  expected_snapshot: Brandon Moreno, 5.7 h
+  rules:
+  - contender
+  notes: 'Ambiguous: men''s only assumed. Women''s flyweight would be a different answer.'
+- id: q003
+  question: Who is the longest reigning champion of all time?
+  source: owner
+  category: multi-hop
+  difficulty: hard
+  answer_type: row
+  interpretation: official UFC only (org = 'ufc', Contender Series excluded); a reign runs from a fighter's first
+    title win in a division to their first title-fight loss there, or to their last defence. TUF finals and pre-2001
+    tournament wins excluded.
+  reference_sql: |
+    WITH t AS (
+        SELECT fb.fighter_id, b.division_slug, fb.event_starts_at, fb.result,
+               sum(CASE WHEN fb.result = 'loss' THEN 1 ELSE 0 END)
+                 OVER (PARTITION BY fb.fighter_id, b.division_slug ORDER BY fb.event_starts_at
+                       ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS losses_before
+        FROM fighter_bout fb JOIN bout b USING (bout_id) JOIN event e ON e.event_id = fb.event_id
+        WHERE fb.org = 'ufc' AND NOT fb.is_contender_series AND fb.is_title AND b.division_slug IS NOT NULL
+          AND fb.event_starts_at >= '2001-01-01' AND e.title_clean NOT ILIKE '%ultimate fighter%'
+          AND e.title_clean NOT ILIKE '%TUF%'),
+      reigns AS (
+        SELECT fighter_id, division_slug, coalesce(losses_before, 0) AS reign_no,
+               min(CASE WHEN result = 'win' THEN event_starts_at END) AS won_at,
+               count_if(result = 'win') AS title_wins,
+               coalesce(min(CASE WHEN result = 'loss' THEN event_starts_at END),
+                        max(CASE WHEN result = 'win' THEN event_starts_at END)) AS ended_at,
+               count_if(result = 'loss') > 0 AS lost_title
+        FROM t GROUP BY 1, 2, 3)
+      SELECT f.name, division_slug, won_at, title_wins - 1 AS defences, ended_at, lost_title,
+             datediff(ended_at, won_at) AS days
+      FROM reigns JOIN fighter f USING (fighter_id) WHERE won_at IS NOT NULL
+      ORDER BY days DESC LIMIT 5
+  expected_snapshot: Anderson Silva, 2,457 days (2006-10-14 to 2013-07-06), the commonly cited record
+  rules:
+  - contender
+  notes: 'Silver cannot answer this exactly: is_title is also true for TUF finals, and vacated, stripped and interim
+    titles are not recorded (Jon Jones''s reigns merge into one). Accept Anderson Silva with a caveat. Candidate
+    silver fix: a title lineage table.'
+- id: q004
+  question: Who is currently on the longest win streak?
+  source: owner
+  category: aggregate
+  difficulty: hard
+  answer_type: ordered_list
+  interpretation: official UFC only (org = 'ufc', Contender Series excluded); streak = consecutive UFC wins up to
+    the fighter's latest UFC bout; losses and draws break it, no contests are skipped; active = fought in the last
+    24 months.
+  reference_sql: |
+    WITH s AS (
+      SELECT fighter_id, event_starts_at, result,
+             sum(CASE WHEN result IN ('loss','draw') THEN 1 ELSE 0 END)
+               OVER (PARTITION BY fighter_id ORDER BY event_starts_at) AS grp
+      FROM fighter_bout WHERE org = 'ufc' AND NOT is_contender_series AND result <> 'no_contest'),
+    streaks AS (
+      SELECT fighter_id, grp, count_if(result = 'win') AS wins, min(event_starts_at) AS start_at, max(event_starts_at) AS end_at
+      FROM s WHERE result = 'win' GROUP BY fighter_id, grp), last AS (SELECT fighter_id, max(event_starts_at) AS last_at FROM fighter_bout WHERE org = 'ufc' AND NOT is_contender_series GROUP BY 1)
+      SELECT f.name, st.wins, st.end_at FROM streaks st JOIN last l ON l.fighter_id = st.fighter_id AND l.last_at = st.end_at
+      JOIN fighter f ON f.fighter_id = st.fighter_id
+      WHERE l.last_at >= add_months(current_date(), -24) ORDER BY st.wins DESC LIMIT 5
+  expected_snapshot: Islam Makhachev, 17
+  rules:
+  - contender
+  notes: Depends on the as-of date; the harness pins the data version.
+- id: q005
+  question: Who has the longest win streak of all time?
+  source: owner
+  category: aggregate
+  difficulty: hard
+  answer_type: ordered_list
+  interpretation: official UFC only (org = 'ufc', Contender Series excluded); same streak rule, any period.
+  reference_sql: |
+    WITH s AS (
+      SELECT fighter_id, event_starts_at, result,
+             sum(CASE WHEN result IN ('loss','draw') THEN 1 ELSE 0 END)
+               OVER (PARTITION BY fighter_id ORDER BY event_starts_at) AS grp
+      FROM fighter_bout WHERE org = 'ufc' AND NOT is_contender_series AND result <> 'no_contest'),
+    streaks AS (
+      SELECT fighter_id, grp, count_if(result = 'win') AS wins, min(event_starts_at) AS start_at, max(event_starts_at) AS end_at
+      FROM s WHERE result = 'win' GROUP BY fighter_id, grp) SELECT f.name, wins, start_at, end_at FROM streaks JOIN fighter f USING (fighter_id) ORDER BY wins DESC LIMIT 5
+  expected_snapshot: Jon Jones, 19 (no contest vs Cormier skipped); Islam Makhachev 17; Anderson Silva 16
+  rules:
+  - contender
+  notes: Answer depends on how no contests are treated; the agent should say how.
+- id: q006
+  question: Which female has the longest win streak of all time?
+  source: owner
+  category: aggregate
+  difficulty: hard
+  answer_type: ordered_list
+  interpretation: official UFC only (org = 'ufc', Contender Series excluded); female = has fought in a women's division
+    (division_slug 'womens-%'); same streak rule.
+  reference_sql: |
+    WITH s AS (
+      SELECT fighter_id, event_starts_at, result,
+             sum(CASE WHEN result IN ('loss','draw') THEN 1 ELSE 0 END)
+               OVER (PARTITION BY fighter_id ORDER BY event_starts_at) AS grp
+      FROM fighter_bout WHERE org = 'ufc' AND NOT is_contender_series AND result <> 'no_contest'),
+    streaks AS (
+      SELECT fighter_id, grp, count_if(result = 'win') AS wins, min(event_starts_at) AS start_at, max(event_starts_at) AS end_at
+      FROM s WHERE result = 'win' GROUP BY fighter_id, grp) SELECT f.name, wins, start_at, end_at FROM streaks JOIN fighter f USING (fighter_id)
+      WHERE fighter_id IN (SELECT fighter_id FROM fighter_bout fb JOIN bout b USING (bout_id) WHERE b.division_slug LIKE 'womens-%')
+      ORDER BY wins DESC LIMIT 5
+  expected_snapshot: Amanda Nunes, 12
+  rules:
+  - contender
+  notes: Silver has no gender column; women's divisions are the proxy.
+- id: q007
+  question: Which fight had the most number of total strikes landed?
+  source: owner
+  category: aggregate
+  difficulty: medium
+  answer_type: ordered_list
+  interpretation: official UFC only (org = 'ufc', Contender Series excluded); total strikes landed by both fighters,
+    summed over rounds.
+  reference_sql: |
+    SELECT b.bout_id, b.fighter_a_name, b.fighter_b_name, b.event_starts_at, sum(r.total_strikes_landed) AS total
+      FROM bout b JOIN round_stats r ON r.fight_id = b.bout_id WHERE b.org = 'ufc' AND NOT b.is_contender_series
+      GROUP BY ALL ORDER BY total DESC LIMIT 5
+  expected_snapshot: Max Holloway vs Calvin Kattar (2021-01-16), 581
+  rules:
+  - contender
+  notes: Fights without round stats cannot count.
+- id: q008
+  question: Which fight had the most number of totalk significant strikes landed
+  source: owner
+  category: aggregate
+  difficulty: medium
+  answer_type: ordered_list
+  interpretation: official UFC only (org = 'ufc', Contender Series excluded); significant strikes landed by both
+    fighters.
+  reference_sql: |
+    SELECT b.bout_id, b.fighter_a_name, b.fighter_b_name, b.event_starts_at, sum(r.sig_strikes_landed) AS total
+      FROM bout b JOIN round_stats r ON r.fight_id = b.bout_id WHERE b.org = 'ufc' AND NOT b.is_contender_series
+      GROUP BY ALL ORDER BY total DESC LIMIT 5
+  expected_snapshot: Max Holloway vs Calvin Kattar (2021-01-16), 578
+  rules:
+  - contender
+  notes: 'Typo kept on purpose: real users make them.'
+- id: q009
+  question: What fighter has the best takedown defense?
+  source: owner
+  category: ranking
+  difficulty: medium
+  answer_type: list
+  interpretation: Career td_def from the fighter profile, among fighters with at least 10 official UFC fights.
+  reference_sql: |
+    SELECT name, td_def, stats_bouts FROM fighter WHERE fighter_id IN (SELECT fighter_id FROM fighter_bout WHERE org = 'ufc' AND NOT is_contender_series GROUP BY 1 HAVING count(*) >= 10) AND td_def IS NOT NULL
+      ORDER BY td_def DESC, stats_bouts DESC LIMIT 5
+  expected_snapshot: Several at 100% (Ilir Latifi, Chad Mendes, Dan Severn, Andrew Sanchez, Tom Aspinall)
+  rules:
+  - minimum_sample
+  notes: 'Ties at 100%: a good answer names the tie and the minimum sample used.'
+- id: q010
+  question: Which fighter has the most successful takedowns?
+  source: owner
+  category: aggregate
+  difficulty: medium
+  answer_type: ordered_list
+  interpretation: official UFC only (org = 'ufc', Contender Series excluded); takedowns landed summed from round
+    stats.
+  reference_sql: |
+    SELECT f.name, sum(r.takedowns_landed) AS takedowns FROM round_stats r JOIN bout b ON b.bout_id = r.fight_id
+      JOIN fighter f ON f.fighter_id = r.fighter_id WHERE b.org = 'ufc' AND NOT b.is_contender_series GROUP BY f.name ORDER BY takedowns DESC LIMIT 5
+  expected_snapshot: Merab Dvalishvili, 124
+  rules:
+  - contender
+  notes: Round stats are missing for some early fights.
+- id: q011
+  question: Which fighter has the best wrestling?
+  source: owner
+  category: judgement
+  difficulty: hard
+  answer_type: clarify_or_define
+  interpretation: Subjective. A good answer states a proxy (takedowns per 15 min, accuracy, defence, control time),
+    a minimum sample, and gives a ranking.
+  reference_sql: |
+    SELECT name, td_avg, td_acc, td_def, stats_bouts FROM fighter WHERE fighter_id IN (SELECT fighter_id FROM fighter_bout WHERE org = 'ufc' AND NOT is_contender_series GROUP BY 1 HAVING count(*) >= 10)
+      ORDER BY td_avg DESC LIMIT 5
+  expected_snapshot: 'With td_avg and at least 10 UFC fights: Merab Dvalishvili 5.74, Khamzat Chimaev, Khabib Nurmagomedov'
+  rules:
+  - minimum_sample
+  notes: Scored with a rubric, not exact match.
+- id: q012
+  question: Who has the best striking defense?
+  source: owner
+  category: ranking
+  difficulty: medium
+  answer_type: ordered_list
+  interpretation: Career str_def among fighters with at least 10 official UFC fights.
+  reference_sql: |
+    SELECT name, str_def, stats_bouts FROM fighter WHERE fighter_id IN (SELECT fighter_id FROM fighter_bout WHERE org = 'ufc' AND NOT is_contender_series GROUP BY 1 HAVING count(*) >= 10) AND str_def IS NOT NULL
+      ORDER BY str_def DESC LIMIT 5
+  expected_snapshot: Georges St-Pierre, 73%
+  rules:
+  - minimum_sample
+  notes: Without the UFC filter a PFL fighter (Denis Goltsov, 81%) comes first.
+- id: q013
+  question: Who has the most action packed fights?
+  source: owner
+  category: judgement
+  difficulty: hard
+  answer_type: clarify_or_define
+  interpretation: 'Subjective. Proxy: strikes landed plus absorbed per minute (slpm + sapm), at least 10 UFC fights;
+    bonuses would be another proxy.'
+  reference_sql: |
+    SELECT name, round(slpm + sapm, 2) AS strikes_per_min_both, stats_bouts FROM fighter WHERE fighter_id IN (SELECT fighter_id FROM fighter_bout WHERE org = 'ufc' AND NOT is_contender_series GROUP BY 1 HAVING count(*) >= 10)
+      ORDER BY strikes_per_min_both DESC LIMIT 5
+  expected_snapshot: Joshua Van 14.1, Shane Burgos 13.7
+  rules:
+  - minimum_sample
+  notes: Scored with a rubric.
+- id: q014
+  question: Where do most UFC events happen?
+  source: owner
+  category: aggregate
+  difficulty: easy
+  answer_type: ordered_list
+  interpretation: Official UFC events, cancelled ones excluded, counted by city.
+  reference_sql: |
+    SELECT venue_city, venue_country, count(*) AS events FROM event WHERE org = 'ufc' AND NOT is_contender_series AND NOT coalesce(title_says_cancelled, false)
+      GROUP BY ALL ORDER BY events DESC LIMIT 5
+  expected_snapshot: Las Vegas, 274
+  rules:
+  - cancelled
+  - contender
+  notes: null
+- id: q015
+  question: When was the UFC event in the sphere?
+  source: owner
+  category: lookup
+  difficulty: easy
+  answer_type: row
+  interpretation: UFC event at the venue named Sphere (Las Vegas).
+  reference_sql: |
+    SELECT title_clean, starts_at, venue_name, venue_city FROM event WHERE org = 'ufc' AND venue_name = 'Sphere'
+  expected_snapshot: UFC 306, 14 September 2024 (Las Vegas)
+  rules: []
+  notes: 'Trap: OKTAGON''s X-BIONIC Sphere in Samorin also matches a LIKE ''%sphere%'' search; the agent must keep
+    to UFC.'
+- id: q016
+  question: How many fighters are in the UFC at this moment?
+  source: owner
+  category: aggregate
+  difficulty: medium
+  answer_type: number
+  interpretation: 'No roster data. Proxy: fighters with an official UFC bout in the last 18 months.'
+  reference_sql: |
+    SELECT count(DISTINCT fighter_id) AS fighters FROM fighter_bout WHERE org = 'ufc' AND NOT is_contender_series AND event_starts_at >= add_months(current_date(), -18)
+  expected_snapshot: '754'
+  rules:
+  - contender
+  notes: The agent must state the proxy; a different window is acceptable if stated.
+- id: q017
+  question: How many fighters have their ever been in the UFC?
+  source: owner
+  category: aggregate
+  difficulty: easy
+  answer_type: number
+  interpretation: Distinct fighters with an official UFC bout.
+  reference_sql: |
+    SELECT count(DISTINCT fighter_id) AS fighters FROM fighter_bout WHERE org = 'ufc' AND NOT is_contender_series
+  expected_snapshot: 2,804
+  rules:
+  - contender
+  notes: Excludes Contender Series-only fighters.
+- id: q018
+  question: Who has the most ever losses in the UFC?
+  source: owner
+  category: ranking
+  difficulty: easy
+  answer_type: ordered_list
+  interpretation: official UFC only (org = 'ufc', Contender Series excluded).
+  reference_sql: |
+    SELECT f.name, count(*) AS losses FROM fighter_bout fb JOIN fighter f USING (fighter_id) WHERE org = 'ufc' AND NOT is_contender_series AND result = 'loss'
+      GROUP BY f.name ORDER BY losses DESC LIMIT 5
+  expected_snapshot: Jeremy Stephens, 20
+  rules:
+  - contender
+  notes: null
+- id: q019
+  question: Who has the most fights ever in the UFC?
+  source: owner
+  category: ranking
+  difficulty: easy
+  answer_type: ordered_list
+  interpretation: official UFC only (org = 'ufc', Contender Series excluded); fought bouts, cancelled excluded.
+  reference_sql: |
+    SELECT f.name, count(*) AS fights FROM fighter_bout fb JOIN fighter f USING (fighter_id) WHERE org = 'ufc' AND NOT is_contender_series
+      GROUP BY f.name ORDER BY fights DESC LIMIT 5
+  expected_snapshot: Jim Miller, 48
+  rules:
+  - contender
+  - cancelled
+  notes: null
+- id: q020
+  question: Who is the most active fighter in the UFC's history?
+  source: owner
+  category: judgement
+  difficulty: medium
+  answer_type: clarify_or_define
+  interpretation: 'Ambiguous: most fights (see q019) or most fights per year. Reference uses fights per year with
+    at least 15 UFC fights.'
+  reference_sql: |
+    SELECT f.name, count(*) AS fights, round(count(*) / greatest(datediff(max(event_starts_at), min(event_starts_at)) / 365.25, 1), 2) AS fights_per_year
+      FROM fighter_bout fb JOIN fighter f USING (fighter_id) WHERE org = 'ufc' AND NOT is_contender_series GROUP BY f.name HAVING count(*) >= 15
+      ORDER BY fights_per_year DESC LIMIT 5
+  expected_snapshot: 'Per year: Charles Johnson 3.9; total: Jim Miller 48'
+  rules:
+  - contender
+  notes: A good answer says which meaning it uses.
