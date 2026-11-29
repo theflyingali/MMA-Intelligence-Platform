@@ -296,3 +296,10 @@ def test_last_fight_from_the_champions_side_and_missing():
         "Win", "Challenger", "15 Aug 2026", "Decision (unanimous)", "Title fight")
     assert d.last_fight(dict(row, title_kind=None, outcome="draw", winner_fighter_id=None), 1).result == "Draw"
     assert d.last_fight(None, 1) is None and d.last_fight({"bout_id": None}, 1) is None
+
+
+@pytest.mark.parametrize("result,expected", [
+    ("Win", "def."), ("Loss", "Lost to"), ("Draw", "Draw vs"), ("No contest", "No contest vs"), ("Unknown", "vs"),
+])
+def test_last_fight_lead(result, expected):
+    assert d.last_fight_lead(result) == expected
