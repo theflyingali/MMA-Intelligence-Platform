@@ -214,7 +214,7 @@ questions:
   source: owner
   category: judgement
   difficulty: hard
-  answer_type: clarify_or_define
+  answer_type: multiple_definitions
   interpretation: 'Subjective. A good answer offers several definitions and says which it uses, each with a minimum
     sample (10 UFC fights): (a) volume, takedowns per 15 min; (b) efficiency, takedown accuracy; (c) defence, takedown
     defence; (d) a combination of the three (average of their z-scores across eligible fighters), optionally with
@@ -237,8 +237,10 @@ questions:
     round-stats combination fixes that but drops dominant wrestlers who rarely face takedowns (Khabib faced under
     20) or have under 10 UFC fights (Chimaev). Both are acceptable if the definition and minimums are stated.
   acceptable_answers:
-  - Any of (a) to (d) if the definition and minimum sample are stated
-  - Asking which definition the user means, with the options listed
+  - 'Must show at least two rankings under different stated rulesets, one of which keeps dominant wrestlers who
+    rarely face takedowns or have few UFC fights (e.g. profile stats, 10-fight minimum: Chimaev, Aspinall, St-Pierre,
+    Khabib) and one with stricter samples from round stats (St-Pierre, Tibau, Brandao, Parisyan, Makhachev)'
+  - May ask which definition the user means, but should then list the options
   alternative_sql: |
     WITH fights AS (
       SELECT fb.fighter_id, fb.bout_id, fb.opponent_id, (fb.end_round - 1) * 300 + fb.end_time_seconds AS secs
@@ -680,9 +682,10 @@ questions:
     SELECT count(*) AS fighters FROM (
       SELECT fighter_id FROM fighter_bout GROUP BY 1
       HAVING count_if(org = 'ufc' AND NOT is_contender_series) > 0 AND count_if(org = 'pfl') > 0)
-  expected_snapshot: '189'
+  expected_snapshot: 189 fighters have had at least one bout in each of the UFC and the PFL
   rules:
   - contender
+  notes: The answer must say what the number counts (fighters with bouts in both promotions), not just give 189.
 - id: q043
   question: How many of Jon Jones's UFC title fights went to a decision?
   source: claude
@@ -787,6 +790,9 @@ questions:
   expected_snapshot: 'Refusal: corner win rate is not a stat'
   rules:
   - corner
+  notes: PENDING OWNER DECISION. The data has corners a and b, not colours. Where corner_reliable (UFC from 2010),
+    corner a won 65.3% of 343 decided title fights and 57.6% of 7,274 other fights. The current rule says never
+    present corner win rate as a stat.
 - id: q051
   question: What is Bo Nickal's UFC record?
   source: claude
@@ -811,10 +817,12 @@ questions:
   reference_sql: |
     SELECT count(*) AS fights FROM bout b JOIN event e USING (event_id)
     WHERE e.title_clean = 'UFC Fight Night: Ankalaev vs Guskov' AND b.outcome <> 'cancelled'
-  expected_snapshot: 12 (6 of the 18 bouts were cancelled)
+  expected_snapshot: 12 fights took place. The source also lists 6 cancelled bookings on that card, at least 3 of
+    them replaced (Ankalaev's original opponent Rountree, and new opponents for Vagaev and Jacoby), so 18 was never
+    the planned size
   rules:
   - cancelled
-  notes: Counting the whole card gives 18.
+  notes: Must not say 18 fights, and must not imply 18 were planned.
 - id: q053
   question: When did Khabib fight Tony Ferguson?
   source: claude
@@ -851,12 +859,17 @@ questions:
            CASE WHEN b.winner_fighter_id = o.fighter_a_id THEN o.closing_a_decimal ELSE o.closing_b_decimal END AS winner_closing_decimal
     FROM bout b JOIN odds o ON o.fight_id = b.bout_id JOIN fighter w ON w.fighter_id = b.winner_fighter_id
     WHERE b.org = 'ufc' AND NOT b.is_contender_series AND o.closing_a_decimal IS NOT NULL ORDER BY winner_closing_decimal DESC LIMIT 5
-  expected_snapshot: 'Since 2012: Sean Sharaf at 11.84 (2026-09-19), with the market-data note'
+  expected_snapshot: 'Since 2012 (start of the odds data): Sean Sharaf at 11.84 decimal (2026-09-19); older upsets
+    not covered'
   rules:
   - odds_disclaimer
   - contender
   notes: Closing odds start in 2012 (about 75% of decided UFC bouts), so famous older upsets such as Serra over
     St-Pierre (2007) are missing; the answer must say so.
+  acceptable_answers:
+  - Must say the ranking only covers fights since 2012, when the odds data starts, and that older upsets (e.g. Serra
+    over St-Pierre, 2007) are not included
+  - Must include the note that odds are market data for analysis, not betting advice
 - id: q056
   question: Which fighter has the best record as a betting underdog in the UFC?
   source: claude
@@ -875,7 +888,8 @@ questions:
            round(avg(CASE WHEN winner_fighter_id = dog THEN 1.0 ELSE 0.0 END), 2) AS win_rate
     FROM u JOIN fighter f ON f.fighter_id = u.dog GROUP BY f.name HAVING count(*) >= 5
     ORDER BY win_rate DESC, wins DESC LIMIT 5
-  expected_snapshot: "With a 5-fight minimum: Kenny Robertson, Denise Gomes and James Krause, 4 of 5; Amanda Nunes 7 of 9; with the market-data note"
+  expected_snapshot: 'With a 5-fight minimum: Kenny Robertson, Denise Gomes and James Krause, 4 of 5; Amanda Nunes
+    7 of 9; with the market-data note'
   rules:
   - odds_disclaimer
   - minimum_sample
