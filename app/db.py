@@ -138,10 +138,14 @@ _FLOAT_TYPES = {"FLOAT", "DOUBLE", "DECIMAL"}
 
 def to_frame(columns: list[dict[str, Any]], rows: list[list[Any]]) -> pd.DataFrame:
     """Turn a JSON_ARRAY result (every value a string or null) into typed pandas columns."""
-    names = [c["name"] for c in columns]
+    # Duplicate names (SELECT a.name, b.name) would make df[name] a frame; suffix repeats: name, name_2, ...
+    names, seen = [], {}
+    for c in columns:
+        seen[c["name"]] = seen.get(c["name"], 0) + 1
+        names.append(c["name"] if seen[c["name"]] == 1 else f"{c['name']}_{seen[c['name']]}")
     df = pd.DataFrame(rows, columns=names, dtype=object)
-    for col in columns:
-        name, kind = col["name"], str(col.get("type_name", "STRING")).upper()
+    for name, col in zip(names, columns):
+        kind = str(col.get("type_name", "STRING")).upper()
         s = df[name]
         if kind in _INT_TYPES:
             df[name] = pd.to_numeric(s, errors="coerce").astype("Int64")

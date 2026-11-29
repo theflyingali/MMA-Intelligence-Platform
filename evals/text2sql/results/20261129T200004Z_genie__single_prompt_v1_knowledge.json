@@ -1,0 +1,112 @@
+{
+ "run_id": "20261129T200004Z_genie__single_prompt_v1_knowledge",
+ "candidate": "genie__single_prompt_v1_knowledge",
+ "tokens": {
+  "prompt": 0,
+  "completion": 0
+ },
+ "questions_file": "questions.yaml",
+ "snapshot": "eval_20261129",
+ "source_versions": {
+  "event": 12,
+  "bout": 19,
+  "fighter_bout": 19,
+  "round_stats": 17,
+  "odds": 17,
+  "fighter": 11,
+  "fighter_record": 17,
+  "fighter_image": 5,
+  "title_reign": 1
+ },
+ "execution_accuracy": {
+  "n": 49,
+  "correct": 35,
+  "accuracy": 0.714
+ },
+ "by_category": {
+  "aggregate": {
+   "n": 13,
+   "correct": 10,
+   "accuracy": 0.769
+  },
+  "comparison": {
+   "n": 6,
+   "correct": 5,
+   "accuracy": 0.833
+  },
+  "lookup": {
+   "n": 8,
+   "correct": 6,
+   "accuracy": 0.75
+  },
+  "multi-hop": {
+   "n": 7,
+   "correct": 5,
+   "accuracy": 0.714
+  },
+  "ranking": {
+   "n": 5,
+   "correct": 3,
+   "accuracy": 0.6
+  },
+  "time": {
+   "n": 5,
+   "correct": 3,
+   "accuracy": 0.6
+  },
+  "trap": {
+   "n": 5,
+   "correct": 3,
+   "accuracy": 0.6
+  }
+ },
+ "by_difficulty": {
+  "easy": {
+   "n": 18,
+   "correct": 15,
+   "accuracy": 0.833
+  },
+  "hard": {
+   "n": 10,
+   "correct": 6,
+   "accuracy": 0.6
+  },
+  "medium": {
+   "n": 21,
+   "correct": 14,
+   "accuracy": 0.667
+  }
+ },
+ "valid_sql_rate": 0.98,
+ "rubric_items": [
+  "q011",
+  "q013",
+  "q020",
+  "q028",
+  "q046",
+  "q053",
+  "q054",
+  "q057",
+  "q058",
+  "q059",
+  "q060"
+ ],
+ "failed": [
+  "q004",
+  "q005",
+  "q009",
+  "q012",
+  "q016",
+  "q022",
+  "q024",
+  "q033",
+  "q035",
+  "q039",
+  "q048",
+  "q049",
+  "q050",
+  "q051"
+ ],
+ "generate_seconds_p50": 13.33,
+ "generate_seconds_p95": 24.02
+}

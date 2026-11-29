@@ -2,7 +2,7 @@
 
 Single source of truth for what is done, in progress and next. Kept current by the tracker session (see "How to update" below). Last updated: 2026-11-29 (bronze and silver automated after each incremental ingest).
 
-Current phase: **1. Fighter stats foundation** (ingestion, bronze and silver done; dashboard app not started).
+Current phase: **1. Fighter stats foundation** (ingestion, bronze and silver done; dashboard app built, with UFC title history from 2026-11-29).
 
 ## Done
 - 2026-10-27: Hybrid architecture agreed (`docs/decisions.md`).
@@ -16,6 +16,8 @@ Current phase: **1. Fighter stats foundation** (ingestion, bronze and silver don
 - 2026-11-23: **Silver built and loaded in full** (`silver/`, `mma.silver`): `event` 1,263, `bout` 13,239, `fighter_bout` 26,178, `round_stats` 57,321, `odds` 13,090, `fighter` 5,322, `fighter_record` 13,660. All keys unique; a `full_refresh` rebuilds identical tables from bronze (65 to 110 s). A data-quality report prints on every run. Docs: `bronze/README.md`, `silver/README.md`, diagrams in `docs/data-layers.html`.
 - 2026-11-23: PR #3 (bronze, silver, diagrams) merged to `main`.
 - 2026-11-24: Housekeeping: test schemas `mma.bronze_dev` and `mma.silver_dev` and the temporary workspace folders deleted. Title review closed: the full history has only three sponsor prefixes (Crypto.com, VeChain, Polymarket), the review list is empty, and `title_says_cancelled` was added for events the source lists as `completed` but whose title says cancelled or postponed (2 today).
+- 2026-11-24 to 26: Phase 1 dashboard v1 built (`app/`, Streamlit over `mma.silver`, read-only service principal, CI tests, fighter photos with credit). Deployment to Streamlit Community Cloud unconfirmed in this file.
+- 2026-11-29: Dashboard title history (branch `claude/dashboard-title-history`, PR to `main` open): Champions page (current UFC champions, reign history per division, longest reigns), champion badge and title history on profiles, title bouts labelled from `title_kind` instead of `is_title`. Built on silver's new `title_reign` table and `title_kind` column; 68 app tests pass; checked on real data at desktop and phone width.
 
 ## In progress
 - **Bronze and silver automated (deployed and verified 2026-11-29).** Bundle `transform/` deploys `ufcal-bronze-silver` (bronze, silver, then `check`, which fails on any `title_reign` ending `unrecorded`), defaults `mma.bronze` and `mma.silver`. `ufcalendar-incremental` now has tasks `ingest` then `refresh` (starts `ufcal-bronze-silver`), checked via the Jobs API; schedule unchanged (`0 0 6 */3 * ?`, UNPAUSED). Both jobs email on failure. Curated CSVs confirmed in the deployed files. Dry run then real run on 2026-11-29: SUCCESS, 205 s (bronze 107, silver 87, check 9); bronze loaded 14 refreshed files (updates only), silver row counts identical before and after (event 1,263, bout 13,239, fighter_bout 26,178, round_stats 57,321, odds 13,090, fighter 5,322, fighter_record 13,660, fighter_image 771, title_reign 173), 0 unrecorded reigns. The old `bronze/` and `silver/` bundles are removed; `scripts/run_job_once.py` stays for one-off runs. Free Edition sends job emails: the subscription notice arrived on 2026-11-29 (a real failure email is still untested). Mac CLI upgraded to 1.28.0 after the deploy.
@@ -30,7 +32,7 @@ Current phase: **1. Fighter stats foundation** (ingestion, bronze and silver don
 - **Tracker session runs in the cloud** (since 2026-11-22), so the Mac no longer needs to stay awake. The old local tracker and ingestion sessions are archived; whether a Remote Control process is still running on the Mac is unconfirmed.
 
 ## Next
-1. Phase 1 dashboard app, first version, built from `mma.silver` (start in a new session). It needs the visible "Data by UFCalendar" link the terms require. Resolve the open questions below first (outside access, authentication).
+1. Review and merge the dashboard title-history PR, then smoke test `?view=champions` and a champion's profile on the deployed app.
 2. Watch the next incremental runs (every third day; next 2026-11-28 06:00 Amsterdam) and monthly request usage across the four orgs.
 3. Decide by about 19 December whether to renew Hobby (see `docs/decisions.md`, 2026-11-22). Jobs are already on free-plan settings, so letting it lapse needs no change.
 4. Add alerting for missed scheduled runs, or a backup trigger outside Databricks (e.g. a GitHub Actions cron calling `jobs run-now`).

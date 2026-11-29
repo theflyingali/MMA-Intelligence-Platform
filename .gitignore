@@ -29,3 +29,6 @@ logs/
 # Streamlit secrets
 .streamlit/secrets.toml
 app/.streamlit/secrets.toml
+
+# Eval run details hold query results; only score summaries (results/) are committed
+evals/text2sql/runs/

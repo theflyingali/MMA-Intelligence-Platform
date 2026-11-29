@@ -1,0 +1,17 @@
+{
+ "name": "eval_20261129",
+ "catalog": "mma",
+ "source_schema": "silver",
+ "source_versions": {
+  "event": 12,
+  "bout": 19,
+  "fighter_bout": 19,
+  "round_stats": 17,
+  "odds": 17,
+  "fighter": 11,
+  "fighter_record": 17,
+  "fighter_image": 5,
+  "title_reign": 1
+ },
+ "created_at": "2026-11-29T19:35:23Z"
+}

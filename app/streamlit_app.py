@@ -45,6 +45,7 @@ table.t a:hover { text-decoration: underline; }
 .muted { opacity: .7; }
 .badge { display: inline-block; font-size: .72rem; padding: 1px 7px; margin: 0 4px 2px 0; border-radius: 10px;
   border: 1px solid rgba(128,128,128,.45); white-space: nowrap; }
+.badge-champ { border-color: #b8860b; background: rgba(218,165,32,.18); font-weight: 600; }
 .res-win { font-weight: 600; color: #2e7d32; } .res-loss { font-weight: 600; color: #c62828; }
 @media (prefers-color-scheme: dark) { .res-win { color: #81c784; } .res-loss { color: #ef9a9a; } }
 .footer { margin-top: 2.5rem; padding-top: .75rem; border-top: 1px solid rgba(128,128,128,.25); font-size: .85rem; }
@@ -125,14 +126,35 @@ def footer(with_freshness: bool = True) -> None:
     )
 
 
-def badge(text: str) -> str:
-    return f'<span class="badge">{d.esc(text)}</span>'
+def badge(text: str, css: str = "badge") -> str:
+    return f'<span class="{css}">{d.esc(text)}</span>'
+
+
+def title_badge(row: pd.Series) -> str:
+    """'Title fight', 'Interim title fight', 'Superfight' or 'Tournament final', from `title_kind`."""
+    label = d.title_kind_label(row.get("title_kind"))
+    return badge(label) if label else ""
+
+
+def reigns_frame() -> pd.DataFrame:
+    """All UFC title reigns (tiny), with `days` counted up to today for current reigns."""
+    return d.with_reign_days(load("TITLE_REIGNS"), date.today())
+
+
+def fighter_cell(fighter_id: Any, name: Any, orgs: list[str]) -> str:
+    return d.link(name, d.href("fighter", orgs, id=int(fighter_id))) if not d.missing(fighter_id) else d.esc(name)
+
+
+def bout_link(text: str, bout_id: Any, orgs: list[str]) -> str:
+    """A date that links to the fight when the bout is known (awarded or promoted reigns have none)."""
+    cell = d.link(text, d.href("fight", orgs, id=int(bout_id))) if not d.missing(bout_id) else d.esc(text)
+    return f'<span class="nowrap">{cell}</span>'
 
 
 def sidebar(orgs: list[str]) -> list[str]:
     with st.sidebar:
         st.markdown("### MMA Intelligence")
-        nav = [("Events", "events"), ("Fighters", "fighters"), ("About the data", "about")]
+        nav = [("Events", "events"), ("Fighters", "fighters"), ("Champions", "champions"), ("About the data", "about")]
         st.markdown(" · ".join(d.link(label, d.href(view, orgs)) for label, view in nav), unsafe_allow_html=True)
         chosen = st.multiselect(
             "Organisations", options=list(d.ORG_KEYS), default=orgs, format_func=d.org_label,
@@ -210,8 +232,7 @@ def bout_cell(row: pd.Series, orgs: list[str]) -> str:
 
 def bout_notes(row: pd.Series) -> str:
     notes = []
-    if d.truthy(row.get("is_title")):
-        notes.append(badge("Title fight"))
+    notes.append(title_badge(row))
     if not d.missing(row.get("sport")) and str(row["sport"]) != "mma":
         notes.append(badge(str(row["sport"]).replace("-", " ").capitalize()))
     if not d.missing(row.get("bonus")):
@@ -305,6 +326,12 @@ def page_fighter(orgs: list[str]) -> None:
         st.title(str(f["name"]))
         if not d.missing(f["nickname"]):
             st.markdown(f'<div class="muted">“{d.esc(f["nickname"])}”</div>', unsafe_allow_html=True)
+        reigns = reigns_frame()
+        reigns = reigns[reigns["fighter_id"] == int(fighter_id)].sort_values("won_on")
+        held = reigns[reigns["is_current"]]
+        if not held.empty:
+            st.markdown("".join(badge(f"UFC {d.division_label(r['division_slug'])} {d.belt_label(r['belt']).lower()}",
+                                      "badge badge-champ") for _, r in held.iterrows()), unsafe_allow_html=True)
 
     history = load("FIGHTER_HISTORY", fighter_id=int(fighter_id)).copy()
     history["org_key"] = [d.org_key(o, c) for o, c in zip(history["org"], history["is_contender_series"])]
@@ -342,6 +369,19 @@ def page_fighter(orgs: list[str]) -> None:
         line = lambda m: ", ".join(f"{k} {v}" for k, v in m.items() if v) or "none"  # noqa: E731
         st.markdown(f"**Wins by method:** {line(wins)}  \n**Losses by method:** {line(losses)}")
 
+    if not reigns.empty:
+        st.subheader("Title history")
+        if "ufc" not in orgs:
+            st.caption("UFC title history is hidden because the UFC is not selected.")
+        else:
+            rows = [[d.esc(d.division_label(r["division_slug"])) + (" " + badge("Interim") if r["belt"] == "interim" else ""),
+                     bout_link(d.fmt_date(r["won_on"]), r["won_bout_id"], orgs),
+                     bout_link(d.fmt_date(r["ended_on"]), r["ended_bout_id"], orgs) if not r["is_current"] else "Current",
+                     f'<span class="nowrap">{d.fmt_days(r["days"])}</span>', d.defences_text(r["defences"]),
+                     d.esc(d.end_reason_label(r["end_reason"]))] for _, r in reigns.iterrows()]
+            st.markdown(d.html_table(["UFC division", "Won", "Ended", "Length", "Defences", "How it ended"], rows),
+                        unsafe_allow_html=True)
+
     st.subheader("Career averages")
     stats = [("Significant strikes landed per minute", d.fmt_number(f["slpm"])),
              ("Significant striking accuracy", d.fmt_pct(f["str_acc"])),
@@ -373,8 +413,8 @@ def page_fighter(orgs: list[str]) -> None:
             result = d.fighter_result(b["outcome"], b["winner_fighter_id"], int(fighter_id))
             opp_id, opp_name = d.opponent(b, int(fighter_id))
             opp = d.link(opp_name, d.href("fighter", orgs, id=opp_id)) if not d.missing(opp_id) else d.esc(opp_name)
-            if d.truthy(b["is_title"]):
-                opp += " " + badge("Title fight")
+            if d.title_kind_label(b["title_kind"]):
+                opp += " " + title_badge(b)
             rows.append([f'<span class="nowrap">{d.fmt_date(b["event_starts_at"])}</span>', _result_html(result), opp,
                          d.esc(d.method_label(b["method_normalized"], b["finish_detail"], b["method"])),
                          f'<span class="nowrap">{d.esc(d.round_time(b["end_round"], b["end_time"]))}</span>',
@@ -428,7 +468,7 @@ def page_fight(orgs: list[str]) -> None:
     org = d.org_label(d.org_key(b["org"], b["is_contender_series"]))
     facts = [("Event", d.link(b["event_title"], d.href("event", orgs, id=int(b["event_id"])))),
              ("Date", d.fmt_date(b["event_starts_at"])), ("Organisation", d.esc(org)),
-             ("Weight class", d.esc(d.tidy_weight_class(b["weight_class"])) + (" " + badge("Title fight") if d.truthy(b["is_title"]) else "")),
+             ("Weight class", d.esc(d.tidy_weight_class(b["weight_class"])) + (" " + title_badge(b) if d.title_kind_label(b["title_kind"]) else "")),
              ("Method", d.esc(d.method_label(b["method_normalized"], b["finish_detail"], b["method"]))),
              ("Ended", d.esc(d.round_time(b["end_round"], b["end_time"]))
               + (f' <span class="muted">of {int(b["scheduled_rounds"])} scheduled</span>' if not d.missing(b["scheduled_rounds"]) else "")),
@@ -455,6 +495,59 @@ def page_fight(orgs: list[str]) -> None:
             rows = [[d.esc(label)] + [_stat_value(per_round[i], landed, att) for i in order]
                     for label, landed, att in STAT_ROWS]
             st.markdown(d.html_table([f"Round {int(rnd)}"] + headers[1:], rows), unsafe_allow_html=True)
+
+
+def page_champions(orgs: list[str]) -> None:
+    st.title("Champions")
+    if "ufc" not in orgs:
+        st.info("Title history covers the UFC only for now, and the UFC is not selected in the organisation "
+                "filter. Select it in the sidebar to see champions and reigns.")
+        return
+    st.caption("UFC undisputed and interim titles. Other organisations are not covered yet.")
+    reigns = reigns_frame()
+    if reigns.empty:
+        st.info("No title reigns are available right now.")
+        return
+
+    st.subheader("Current champions")
+    current = d.current_champions(reigns)
+    rows = [[d.link(d.division_label(r["division_slug"]), d.href("champions", orgs, division=r["division_slug"])),
+             fighter_cell(r["fighter_id"], r["fighter_name"], orgs) + (" " + badge("Interim") if r["belt"] == "interim" else ""),
+             bout_link(d.fmt_date(r["won_on"]), r["won_bout_id"], orgs),
+             f'<span class="nowrap">{d.fmt_days(r["days"])}</span>', d.defences_text(r["defences"])]
+            for _, r in current.iterrows()]
+    st.markdown(d.html_table(["Division", "Champion", "Won", "Reign so far", "Defences"], rows), unsafe_allow_html=True)
+    vacant = sorted(set(reigns["division_slug"]) - set(current["division_slug"]), key=d.division_rank)
+    if vacant:
+        st.caption("No current champion: " + ", ".join(d.division_label(v) for v in vacant) + ".")
+
+    st.subheader("Reign history")
+    divisions = sorted(set(reigns["division_slug"].dropna()), key=d.division_rank)
+    wanted = st.query_params.get("division")
+    division = st.selectbox("Division", divisions, index=divisions.index(wanted) if wanted in divisions else 0,
+                            format_func=d.division_label)
+    if division != wanted:
+        st.query_params["division"] = division
+    lineage = reigns[reigns["division_slug"] == division].sort_values("won_on", ascending=False)
+    rows = [[fighter_cell(r["fighter_id"], r["fighter_name"], orgs) + (" " + badge("Interim") if r["belt"] == "interim" else ""),
+             bout_link(d.fmt_date(r["won_on"]), r["won_bout_id"], orgs),
+             d.esc(d.won_how_label(r["won_how"])),
+             bout_link(d.fmt_date(r["ended_on"]), r["ended_bout_id"], orgs) if not r["is_current"] else "Current",
+             f'<span class="nowrap">{d.fmt_days(r["days"])}</span>', d.defences_text(r["defences"]),
+             d.esc(d.end_reason_label(r["end_reason"]))] for _, r in lineage.iterrows()]
+    st.markdown(d.html_table(["Champion", "Won", "How won", "Ended", "Length", "Defences", "How it ended"], rows),
+                unsafe_allow_html=True)
+    st.caption("Newest first. Dates link to the fight where the title changed hands. Length counts days from "
+               "winning the belt to losing or giving it up, or to today for a current champion.")
+
+    st.subheader("Longest reigns")
+    longest = d.longest_reigns(reigns, date.today(), limit=10)
+    rows = [[fighter_cell(r["fighter_id"], r["fighter_name"], orgs), d.esc(d.division_label(r["division_slug"])),
+             f'<span class="nowrap">{d.fmt_date(r["won_on"])} to {d.fmt_date(r["ended_on"]) if not r["is_current"] else "now"}</span>',
+             f'<span class="nowrap">{d.fmt_days(r["days"])}</span>', d.defences_text(r["defences"])]
+            for _, r in longest.iterrows()]
+    st.markdown(d.html_table(["Champion", "Division", "Reign", "Length", "Defences"], rows), unsafe_allow_html=True)
+    st.caption("Undisputed reigns only.")
 
 
 def page_about() -> None:
@@ -488,7 +581,7 @@ def main() -> None:
     orgs = sidebar(d.parse_orgs(st.query_params.get("orgs")))
     view = st.query_params.get("view", "events")
     pages = {"events": page_events, "event": page_event, "fighters": page_fighters, "fighter": page_fighter,
-             "fight": page_fight}
+             "fight": page_fight, "champions": page_champions}
     if view == "about":
         page_about()
     else:
