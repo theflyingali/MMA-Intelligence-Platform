@@ -1,7 +1,8 @@
 # Text2SQL Evaluation Design: "Ask the stats" (Phase 3)
 
-Status: draft for review, 2026-11-29. No agent code until the eval set and a baseline score exist
-(evaluation-driven rule in `CLAUDE.md`).
+Status: agreed and built, 2026-11-29. Eval set (60, owner reviewed) in `evals/text2sql/questions.yaml`, harness in
+`evals/text2sql/`, baselines recorded in `docs/decisions.md` (2026-11-29): gpt-oss-120b single prompt 82.3%,
+Genie 71.4%, Llama 3.3 70B 58.5% on the 49 auto-scored questions.
 
 ## Goal
 Answer fans' natural-language questions about fighters, fights and events from `mma.silver`, correctly
