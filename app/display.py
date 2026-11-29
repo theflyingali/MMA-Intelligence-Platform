@@ -14,7 +14,7 @@ import math
 import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Mapping, Sequence
 from urllib.parse import urlencode
 
 import pandas as pd
@@ -92,12 +92,9 @@ def link(text: Any, url: str) -> str:
     return f'<a href="{html.escape(url, quote=True)}" target="_self">{esc(text)}</a>'
 
 
-def html_table(headers: Sequence[str] | None, rows: Iterable[Sequence[str]], css_class: str = "t",
-               headers_are_html: bool = False) -> str:
-    """Static table (no download or copy toolbar). Cells must already be escaped HTML. No headers, no thead.
-    Headers are escaped unless `headers_are_html` (for sort links built with `sort_header`)."""
-    cell = (lambda h: h) if headers_are_html else html.escape
-    head = "<thead><tr>" + "".join(f"<th>{cell(h)}</th>" for h in headers) + "</tr></thead>" if headers else ""
+def html_table(headers: Sequence[str] | None, rows: Iterable[Sequence[str]], css_class: str = "t") -> str:
+    """Static table (no download or copy toolbar). Cells must already be escaped HTML. No headers, no thead."""
+    head = "<thead><tr>" + "".join(f"<th>{html.escape(h)}</th>" for h in headers) + "</tr></thead>" if headers else ""
     body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in row) + "</tr>" for row in rows)
     return f'<div class="tw"><table class="{css_class}">{head}<tbody>{body}</tbody></table></div>'
 
@@ -462,32 +459,23 @@ def defences_text(defences: Any) -> str:
     return DASH if missing(defences) else str(int(defences))
 
 
-# ------------------------------------------------------------------------------------- sortable tables
-# Sorting is done in the page (clickable headers are links with `sort` and `dir` in the URL), so tables stay
-# static HTML and sorting never queries. Each sortable column maps to whether its first click sorts descending.
-CHAMPION_SORTS: dict[str, bool] = {"division": False, "champion": False, "won": True, "days": True, "defences": True}
+# ------------------------------------------------------------------------------------- sorting
+# The current champions table is sorted by a "Sort by" dropdown (in place, no page reload), so it stays static
+# HTML and sorting never queries. Option key -> (label, column, descending).
+CHAMPION_SORT_OPTIONS: dict[str, tuple[str, str, bool]] = {
+    "division": ("Division (heaviest first)", "division", False),
+    "champion": ("Champion (A to Z)", "champion", False),
+    "longest": ("Longest reign so far", "days", True),
+    "shortest": ("Shortest reign so far", "days", False),
+    "defences": ("Most defences", "defences", True),
+    "newest": ("Newest champion", "won", True),
+}
 
 
-def parse_sort(key: Any, direction: Any, columns: Mapping[str, bool], default: str) -> tuple[str, bool]:
-    """(column, descending) from URL values; unknown columns fall back to `default` in its natural order."""
-    k = "" if missing(key) else str(key)
-    if k not in columns:
-        return default, columns[default]
-    d = "" if missing(direction) else str(direction)
-    return k, (d == "desc") if d in {"asc", "desc"} else columns[k]
-
-
-def sort_header(label: str, key: str, active: str, descending: bool, columns: Mapping[str, bool],
-                url_for: Callable[[str, str], str]) -> str:
-    """Header link: clicking the active column reverses it; another column starts in its natural order."""
-    if key == active:
-        next_dir = "asc" if descending else "desc"
-        arrow = " ▼" if descending else " ▲"
-    else:
-        next_dir, arrow = ("desc" if columns[key] else "asc"), ""
-    title = f"Sort by {label.lower()}"
-    return (f'<a href="{html.escape(url_for(key, next_dir), quote=True)}" target="_self" title="{html.escape(title)}">'
-            f"{html.escape(label)}{arrow}</a>")
+def parse_sort_option(raw: Any, options: Mapping[str, tuple[str, str, bool]], default: str) -> str:
+    """Sort option from the URL; anything unknown falls back to `default`."""
+    key = "" if missing(raw) else str(raw)
+    return key if key in options else default
 
 
 def sort_champions(current: pd.DataFrame, key: str, descending: bool) -> pd.DataFrame:
