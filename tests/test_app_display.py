@@ -263,24 +263,17 @@ def test_longest_reigns_undisputed_only_and_counts_current_to_today():
     assert longest["days"].iloc[1] == (date(2026, 11, 29) - date(2025, 1, 1)).days
 
 
-@pytest.mark.parametrize("key,direction,expected", [
-    (None, None, ("division", False)), ("days", None, ("days", True)), ("days", "asc", ("days", False)),
-    ("champion", "desc", ("champion", True)), ("bogus", "desc", ("division", False)), ("won", "sideways", ("won", True)),
+@pytest.mark.parametrize("raw,expected", [
+    (None, "division"), ("longest", "longest"), ("bogus", "division"), ("", "division"),
 ])
-def test_parse_sort(key, direction, expected):
-    assert d.parse_sort(key, direction, d.CHAMPION_SORTS, "division") == expected
+def test_parse_sort_option(raw, expected):
+    assert d.parse_sort_option(raw, d.CHAMPION_SORT_OPTIONS, "division") == expected
 
 
-def test_sort_header_toggles_active_column_and_escapes():
-    url = lambda k, direction: f"?sort={k}&dir={direction}"  # noqa: E731
-    active = d.sort_header("Reign so far", "days", "days", True, d.CHAMPION_SORTS, url)
-    other = d.sort_header("Champion", "champion", "days", True, d.CHAMPION_SORTS, url)
-    numeric = d.sort_header("Defences", "defences", "days", True, d.CHAMPION_SORTS, url)
-    assert "dir=asc" in active and "▼" in active
-    assert "sort=champion&amp;dir=asc" in other and "▲" not in other and "▼" not in other
-    assert "dir=desc" in numeric  # numbers start with the biggest
-    assert d.html_table(["<b>x</b>"], [], headers_are_html=False).count("&lt;b&gt;") == 1
-    assert "<th><b>x</b></th>" in d.html_table(["<b>x</b>"], [], headers_are_html=True)
+def test_sort_options_name_real_columns():
+    cur = d.with_reign_days(d.current_champions(reigns()), date(2026, 11, 29))
+    for _label, column, desc in d.CHAMPION_SORT_OPTIONS.values():
+        assert len(d.sort_champions(cur, column, desc)) == len(cur)
 
 
 def test_sort_champions_by_column_with_division_as_tiebreak():
