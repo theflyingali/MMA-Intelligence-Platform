@@ -64,6 +64,16 @@ def test_curated_title_files_are_synced():
         assert any(fnmatch(path, pattern) for pattern in sync["include"])
 
 
+def test_incremental_job_starts_the_transform_job_after_ingest():
+    root = _load(REPO / "databricks.yml")
+    tasks = {t["task_key"]: t for t in root["resources"]["jobs"]["ufcalendar_incremental"]["tasks"]}
+    assert tasks["refresh"]["depends_on"] == [{"task_key": "ingest"}]
+    assert tasks["refresh"]["run_job_task"]["job_id"] == "${var.bronze_silver_job_id}"
+    lookup = root["variables"]["bronze_silver_job_id"]["lookup"]["job"]
+    assert lookup == _load(BUNDLE / "databricks.yml")["resources"]["jobs"]["bronze_silver"]["name"]
+    for other in ("ufcalendar_backfill", "landing_snapshot"):
+        assert all("run_job_task" not in t for t in root["resources"]["jobs"][other]["tasks"])
+
 
 def test_check_passes_at_or_below_the_limit():
     ok, msg = check_silver.evaluate([], 0)
