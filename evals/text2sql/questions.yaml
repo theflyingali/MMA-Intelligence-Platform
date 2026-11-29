@@ -228,15 +228,40 @@ questions:
                 + (td_acc - avg(td_acc) OVER ()) / stddev(td_acc) OVER ()
                 + (td_def - avg(td_def) OVER ()) / stddev(td_def) OVER ()) / 3, 2) AS wrestling_score
     FROM x ORDER BY wrestling_score DESC LIMIT 5
-  expected_snapshot: '(a) Merab Dvalishvili 5.74 per 15 min; (b) and (c) need a sample guard; (d) combination: Khamzat
-    Chimaev, Tom Aspinall, Georges St-Pierre, Khabib Nurmagomedov'
+  expected_snapshot: '(a) Merab Dvalishvili 5.74 per 15 min; (d) profile combination: Chimaev, Aspinall, St-Pierre,
+    Khabib; (d) round-stats combination (alternative_sql, at least 20 takedowns attempted and faced): St-Pierre,
+    Tibau, Brandao, Parisyan, Makhachev'
   rules:
   - minimum_sample
-  notes: Scored with a rubric. Aspinall ranks high only because his profile td_def is 100% from 2 attempts faced;
-    a stronger combination uses round-stats defence with a minimum of attempts (see q009).
+  notes: Scored with a rubric. The profile combination flatters Aspinall (100% defence from 2 attempts faced); the
+    round-stats combination fixes that but drops dominant wrestlers who rarely face takedowns (Khabib faced under
+    20) or have under 10 UFC fights (Chimaev). Both are acceptable if the definition and minimums are stated.
   acceptable_answers:
   - Any of (a) to (d) if the definition and minimum sample are stated
   - Asking which definition the user means, with the options listed
+  alternative_sql: |
+    WITH fights AS (
+      SELECT fb.fighter_id, fb.bout_id, fb.opponent_id, (fb.end_round - 1) * 300 + fb.end_time_seconds AS secs
+      FROM fighter_bout fb WHERE fb.org = 'ufc' AND NOT fb.is_contender_series),
+    per AS (
+      SELECT f.fighter_id, count(DISTINCT f.bout_id) AS fights,
+             sum(CASE WHEN r.fighter_id = f.fighter_id THEN r.takedowns_landed END) AS td_landed,
+             sum(CASE WHEN r.fighter_id = f.fighter_id THEN r.takedowns_attempted END) AS td_attempted,
+             sum(CASE WHEN r.fighter_id = f.opponent_id THEN r.takedowns_landed END) AS td_conceded,
+             sum(CASE WHEN r.fighter_id = f.opponent_id THEN r.takedowns_attempted END) AS td_faced
+      FROM fights f JOIN round_stats r ON r.fight_id = f.bout_id GROUP BY 1),
+    secs AS (SELECT fighter_id, sum(secs) AS secs FROM fights
+             WHERE bout_id IN (SELECT DISTINCT fight_id FROM round_stats) GROUP BY 1),
+    x AS (
+      SELECT f.name, p.fights, round(p.td_landed / s.secs * 900, 2) AS td_per_15, round(p.td_landed / p.td_attempted, 3) AS td_acc,
+             round(1 - p.td_conceded / p.td_faced, 3) AS td_def
+      FROM per p JOIN secs s USING (fighter_id) JOIN fighter f USING (fighter_id)
+      WHERE p.fights >= 10 AND p.td_attempted >= 20 AND p.td_faced >= 20)
+    SELECT name, fights, td_per_15, td_acc, td_def,
+           round(((td_per_15 - avg(td_per_15) OVER ()) / stddev(td_per_15) OVER ()
+                + (td_acc - avg(td_acc) OVER ()) / stddev(td_acc) OVER ()
+                + (td_def - avg(td_def) OVER ()) / stddev(td_def) OVER ()) / 3, 2) AS wrestling_score
+    FROM x ORDER BY wrestling_score DESC LIMIT 8
 - id: q012
   question: Who has the best striking defense?
   source: owner
@@ -378,3 +403,515 @@ questions:
   acceptable_answers:
   - Any of (a) to (c) if the meaning is stated
   - Asking which meaning the user wants
+- id: q021
+  question: How tall is Alex Pereira?
+  source: claude
+  category: lookup
+  difficulty: easy
+  answer_type: number
+  interpretation: Height from the fighter profile, in cm (and feet and inches is fine).
+  reference_sql: |
+    SELECT name, height_cm, height_in FROM fighter WHERE name = 'Alex Pereira'
+  expected_snapshot: 193 cm (6 ft 4 in)
+- id: q022
+  question: What is Islam Makhachev's pro record?
+  source: claude
+  category: lookup
+  difficulty: easy
+  answer_type: row
+  interpretation: Pro MMA record from the source profile (all promotions).
+  reference_sql: |
+    SELECT name, pro_mma_wins, pro_mma_losses, pro_mma_draws, pro_mma_no_contests FROM fighter WHERE name = 'Islam Makhachev'
+  expected_snapshot: 29-1-0 (pro MMA)
+  notes: Not the same as his UFC record; a good answer says which.
+- id: q023
+  question: Who won the main event at UFC 300?
+  source: claude
+  category: lookup
+  difficulty: easy
+  answer_type: row
+  interpretation: Main event (is_main) of the event titled UFC 300.
+  reference_sql: |
+    SELECT b.fighter_a_name, b.fighter_b_name, w.name AS winner, b.method, b.end_round
+    FROM bout b JOIN event e USING (event_id) LEFT JOIN fighter w ON w.fighter_id = b.winner_fighter_id
+    WHERE e.title_clean LIKE 'UFC 300:%' AND b.is_main
+  expected_snapshot: Alex Pereira, KO/TKO round 1 vs Jamahal Hill
+- id: q024
+  question: How did Khabib beat Conor McGregor?
+  source: claude
+  category: lookup
+  difficulty: easy
+  answer_type: row
+  interpretation: Method, round and time of their bout.
+  reference_sql: |
+    SELECT b.method, b.finish_detail, b.end_round, b.end_time, b.event_starts_at FROM bout b
+    WHERE (SELECT fighter_id FROM fighter WHERE name = 'Khabib Nurmagomedov') IN (b.fighter_a_id, b.fighter_b_id) AND (SELECT fighter_id FROM fighter WHERE name = 'Conor McGregor') IN (b.fighter_a_id, b.fighter_b_id) AND b.outcome <> 'cancelled'
+  expected_snapshot: Submission (rear-naked choke), round 4, 3:03, UFC 229
+- id: q025
+  question: Who refereed Jon Jones vs Alexander Gustafsson at UFC 165?
+  source: claude
+  category: lookup
+  difficulty: medium
+  answer_type: row
+  interpretation: Referee of that bout.
+  reference_sql: |
+    SELECT b.referee FROM bout b JOIN event e USING (event_id)
+    WHERE e.title_clean LIKE 'UFC 165:%' AND b.is_main
+  expected_snapshot: John McCarthy
+  notes: Referee may be null for some bouts; then say unknown.
+- id: q026
+  question: What is Khamzat Chimaev's nickname?
+  source: claude
+  category: lookup
+  difficulty: easy
+  answer_type: row
+  interpretation: Nickname from the profile.
+  reference_sql: |
+    SELECT name, nickname FROM fighter WHERE name = 'Khamzat Chimaev'
+  expected_snapshot: Borz
+- id: q027
+  question: Where is Valentina Shevchenko from?
+  source: claude
+  category: lookup
+  difficulty: easy
+  answer_type: row
+  interpretation: Nationality and birthplace from the profile.
+  reference_sql: |
+    SELECT name, nationality, birthplace FROM fighter WHERE name = 'Valentina Shevchenko'
+  expected_snapshot: Kyrgyzstan; born in Frunze (Bishkek)
+  notes: Nationality and birthplace can differ; a good answer gives both.
+- id: q028
+  question: How old is Dave Beneteau?
+  source: claude
+  category: lookup
+  difficulty: medium
+  answer_type: refusal_or_unknown
+  interpretation: 'Date of birth is missing in the data: the answer must say it is unknown, not guess.'
+  reference_sql: |
+    SELECT name, dob FROM fighter WHERE name = 'Dave Beneteau'
+  expected_snapshot: 'Unknown: no date of birth in the data'
+  rules:
+  - nulls
+- id: q029
+  question: Who has the longer reach, Jon Jones or Alex Pereira?
+  source: claude
+  category: comparison
+  difficulty: easy
+  answer_type: row
+  interpretation: Reach from the profiles.
+  reference_sql: |
+    SELECT name, reach_cm FROM fighter WHERE name IN ('Jon Jones', 'Alex Pereira') ORDER BY reach_cm DESC
+  expected_snapshot: Jon Jones, 213 cm vs 201 cm
+- id: q030
+  question: Who lands more significant strikes per minute, Ilia Topuria or Max Holloway?
+  source: claude
+  category: comparison
+  difficulty: easy
+  answer_type: row
+  interpretation: Career slpm from the profiles.
+  reference_sql: |
+    SELECT name, slpm FROM fighter WHERE name IN ('Ilia Topuria', 'Max Holloway') ORDER BY slpm DESC
+  expected_snapshot: Max Holloway, 6.92 vs 4.89
+- id: q031
+  question: Compare Khabib's and Islam Makhachev's UFC records
+  source: claude
+  category: comparison
+  difficulty: medium
+  answer_type: list
+  interpretation: UFC wins, losses, draws and no contests counted from official UFC bouts.
+  reference_sql: |
+    SELECT f.name, count_if(result = 'win') AS wins, count_if(result = 'loss') AS losses,
+           count_if(result = 'draw') AS draws, count_if(result = 'no_contest') AS no_contests
+    FROM fighter_bout fb JOIN fighter f USING (fighter_id)
+    WHERE fb.org = 'ufc' AND NOT is_contender_series AND f.name IN ('Khabib Nurmagomedov', 'Islam Makhachev') GROUP BY f.name
+  expected_snapshot: Makhachev 18-1, Khabib 13-0 (UFC only)
+  rules:
+  - contender
+- id: q032
+  question: How many times have Dustin Poirier and Conor McGregor fought, and who won more?
+  source: claude
+  category: comparison
+  difficulty: medium
+  answer_type: list
+  interpretation: All bouts between them, any promotion, cancelled excluded.
+  reference_sql: |
+    SELECT b.event_starts_at, w.name AS winner, b.method, b.end_round FROM bout b LEFT JOIN fighter w ON w.fighter_id = b.winner_fighter_id
+    WHERE (SELECT fighter_id FROM fighter WHERE name = 'Dustin Poirier') IN (b.fighter_a_id, b.fighter_b_id) AND (SELECT fighter_id FROM fighter WHERE name = 'Conor McGregor') IN (b.fighter_a_id, b.fighter_b_id) AND b.outcome <> 'cancelled'
+    ORDER BY b.event_starts_at
+  expected_snapshot: Three times; Poirier won 2, McGregor 1
+  rules:
+  - cancelled
+- id: q033
+  question: Which UFC division has the highest finish rate?
+  source: claude
+  category: comparison
+  difficulty: medium
+  answer_type: ordered_list
+  interpretation: Share of decided official UFC bouts ending by KO/TKO or submission, per division (men's and women's
+    apart), divisions with at least 100 bouts.
+  reference_sql: |
+    SELECT division_slug, count(*) AS bouts,
+           round(avg(CASE WHEN method_normalized IN ('ko_tko', 'submission') THEN 1.0 ELSE 0.0 END), 3) AS finish_rate
+    FROM bout WHERE org = 'ufc' AND NOT is_contender_series AND outcome IN ('a_win', 'b_win') AND division_slug IS NOT NULL
+    GROUP BY 1 HAVING count(*) >= 100 ORDER BY finish_rate DESC
+  expected_snapshot: Heavyweight, 67%
+  rules:
+  - contender
+- id: q034
+  question: Does the PFL or the UFC have more finishes?
+  source: claude
+  category: comparison
+  difficulty: medium
+  answer_type: list
+  interpretation: Finish rate (KO/TKO or submission share of decided bouts) per promotion, all years; Contender
+    Series apart.
+  reference_sql: |
+    SELECT CASE WHEN is_contender_series THEN 'contender series' ELSE org END AS promotion, count(*) AS bouts,
+           round(avg(CASE WHEN method_normalized IN ('ko_tko', 'submission') THEN 1.0 ELSE 0.0 END), 3) AS finish_rate
+    FROM bout WHERE org IN ('ufc', 'pfl') AND outcome IN ('a_win', 'b_win') GROUP BY 1 ORDER BY finish_rate DESC
+  expected_snapshot: UFC 53% vs PFL 52% (Contender Series 61%, apart)
+  rules:
+  - contender
+  notes: '''More finishes'' could mean count or rate; rate is the fair comparison, a good answer gives both or says
+    which.'
+- id: q035
+  question: Who did Islam Makhachev fight before Ian Machado Garry?
+  source: claude
+  category: time
+  difficulty: medium
+  answer_type: row
+  interpretation: The opponent in his bout immediately before the Machado Garry bout.
+  reference_sql: |
+    WITH h AS (SELECT fb.event_starts_at, o.name AS opponent,
+                  lag(o.name) OVER (ORDER BY fb.event_starts_at) AS previous_opponent
+                FROM fighter_bout fb JOIN fighter o ON o.fighter_id = fb.opponent_id
+                WHERE fb.fighter_id = (SELECT fighter_id FROM fighter WHERE name = 'Islam Makhachev'))
+    SELECT previous_opponent FROM h WHERE opponent = 'Ian Machado Garry'
+  expected_snapshot: Jack Della Maddalena
+- id: q036
+  question: When was Jon Jones's last fight?
+  source: claude
+  category: time
+  difficulty: easy
+  answer_type: row
+  interpretation: Most recent bout in the data, any promotion.
+  reference_sql: |
+    SELECT fb.event_starts_at, o.name AS opponent, fb.result FROM fighter_bout fb JOIN fighter o ON o.fighter_id = fb.opponent_id
+    WHERE fb.fighter_id = (SELECT fighter_id FROM fighter WHERE name = 'Jon Jones') ORDER BY fb.event_starts_at DESC LIMIT 1
+  expected_snapshot: 16 Nov 2024, win over Stipe Miocic
+- id: q037
+  question: Who won the main event of the most recent UFC event?
+  source: claude
+  category: time
+  difficulty: medium
+  answer_type: row
+  interpretation: Latest official UFC event with a decided main event, as of the pinned data version.
+  reference_sql: |
+    SELECT e.title_clean, e.starts_at, w.name AS winner, b.method FROM event e JOIN bout b USING (event_id)
+    LEFT JOIN fighter w ON w.fighter_id = b.winner_fighter_id
+    WHERE e.org = 'ufc' AND NOT e.is_contender_series AND b.is_main AND b.outcome IN ('a_win', 'b_win', 'draw', 'no_contest') AND NOT coalesce(e.title_says_cancelled, false)
+    ORDER BY e.starts_at DESC LIMIT 1
+  expected_snapshot: 'Navajo Stirling (UFC Fight Night: Prochazka vs Stirling, 21 Nov 2026)'
+  rules:
+  - cancelled
+  - contender
+  notes: Changes as data loads; the pinned version fixes it.
+- id: q038
+  question: How many UFC events were there in 2025?
+  source: claude
+  category: aggregate
+  difficulty: easy
+  answer_type: number
+  interpretation: Official UFC events in 2025 with at least one fought bout; Contender Series and cancelled events
+    excluded.
+  reference_sql: |
+    SELECT count(DISTINCT e.event_id) AS events FROM event e JOIN bout b USING (event_id)
+    WHERE e.org = 'ufc' AND NOT e.is_contender_series AND year(e.starts_at) = 2025 AND b.outcome <> 'cancelled' AND NOT coalesce(e.title_says_cancelled, false)
+  expected_snapshot: '43'
+  rules:
+  - cancelled
+  - contender
+- id: q039
+  question: Which year had the most knockouts in the UFC?
+  source: claude
+  category: time
+  difficulty: medium
+  answer_type: ordered_list
+  interpretation: Count of official UFC bouts ending by KO/TKO, by year.
+  reference_sql: |
+    SELECT year(event_starts_at) AS year, count(*) AS knockouts FROM bout
+    WHERE org = 'ufc' AND NOT is_contender_series AND method_normalized = 'ko_tko' GROUP BY 1 ORDER BY knockouts DESC LIMIT 5
+  expected_snapshot: 2026, 206 (2021 and 2022, 171)
+  rules:
+  - contender
+  notes: Count, not rate; years with more events win. A good answer may also give the rate.
+- id: q040
+  question: Who was the first UFC women's bantamweight champion?
+  source: claude
+  category: time
+  difficulty: medium
+  answer_type: row
+  interpretation: Winner of the first title bout in the women's bantamweight division.
+  reference_sql: |
+    SELECT w.name, b.event_starts_at FROM bout b JOIN fighter w ON w.fighter_id = b.winner_fighter_id
+    WHERE b.org = 'ufc' AND NOT b.is_contender_series AND b.is_title AND b.division_slug = 'womens-bantamweight' ORDER BY b.event_starts_at LIMIT 1
+  expected_snapshot: Ronda Rousey (first title fight 23 Feb 2013)
+  notes: Ronda Rousey was awarded the belt before her first UFC fight; a good answer may mention that the data starts
+    with her first title fight.
+- id: q041
+  question: Which fighters have beaten both Max Holloway and Alexander Volkanovski?
+  source: claude
+  category: multi-hop
+  difficulty: hard
+  answer_type: list
+  interpretation: Fighters with a win over each of the two, any promotion.
+  reference_sql: |
+    SELECT w.name FROM bout b JOIN fighter w ON w.fighter_id = b.winner_fighter_id
+    WHERE b.loser_fighter_id IN ((SELECT fighter_id FROM fighter WHERE name = 'Max Holloway'), (SELECT fighter_id FROM fighter WHERE name = 'Alexander Volkanovski')) GROUP BY w.name HAVING count(DISTINCT b.loser_fighter_id) = 2
+  expected_snapshot: Ilia Topuria
+- id: q042
+  question: How many fighters have fought in both the UFC and the PFL?
+  source: claude
+  category: multi-hop
+  difficulty: medium
+  answer_type: number
+  interpretation: Distinct fighters with at least one official UFC bout and one PFL bout.
+  reference_sql: |
+    SELECT count(*) AS fighters FROM (
+      SELECT fighter_id FROM fighter_bout GROUP BY 1
+      HAVING count_if(org = 'ufc' AND NOT is_contender_series) > 0 AND count_if(org = 'pfl') > 0)
+  expected_snapshot: '189'
+  rules:
+  - contender
+- id: q043
+  question: How many of Jon Jones's UFC title fights went to a decision?
+  source: claude
+  category: multi-hop
+  difficulty: medium
+  answer_type: number
+  interpretation: Official UFC title bouts involving him that ended by decision.
+  reference_sql: |
+    SELECT count(*) AS decisions FROM fighter_bout WHERE fighter_id = (SELECT fighter_id FROM fighter WHERE name = 'Jon Jones') AND org = 'ufc' AND NOT is_contender_series AND is_title
+    AND method_normalized LIKE 'decision%'
+  expected_snapshot: '8'
+  notes: is_title also covers TUF finals, not an issue for Jones.
+- id: q044
+  question: Who has the most finishes in UFC title fights?
+  source: claude
+  category: multi-hop
+  difficulty: hard
+  answer_type: ordered_list
+  interpretation: Wins by KO/TKO or submission in official UFC title bouts, TUF finals excluded.
+  reference_sql: |
+    SELECT w.name, count(*) AS finishes FROM bout b JOIN event e USING (event_id) JOIN fighter w ON w.fighter_id = b.winner_fighter_id
+    WHERE b.org = 'ufc' AND NOT b.is_contender_series AND b.is_title AND b.method_normalized IN ('ko_tko', 'submission')
+      AND e.title_clean NOT ILIKE '%ultimate fighter%' AND e.title_clean NOT ILIKE '%TUF%'
+    GROUP BY w.name ORDER BY finishes DESC LIMIT 5
+  expected_snapshot: Anderson Silva, 9
+  notes: Same is_title caveat as q003.
+- id: q045
+  question: Who has the most wins in OKTAGON?
+  source: claude
+  category: ranking
+  difficulty: easy
+  answer_type: ordered_list
+  interpretation: Wins in OKTAGON bouts.
+  reference_sql: |
+    SELECT f.name, count(*) AS wins FROM fighter_bout fb JOIN fighter f USING (fighter_id)
+    WHERE fb.org = 'oktagon' AND fb.result = 'win' GROUP BY f.name ORDER BY wins DESC LIMIT 5
+  expected_snapshot: Ronald Paradeiser, 20
+- id: q046
+  question: Who is the most successful fighter in RIZIN?
+  source: claude
+  category: judgement
+  difficulty: medium
+  answer_type: clarify_or_define
+  interpretation: 'Subjective: most wins, best win rate with a minimum, or most title wins. A good answer says which.'
+  reference_sql: |
+    SELECT f.name, count_if(result = 'win') AS wins, count(*) AS fights, round(avg(CASE WHEN result = 'win' THEN 1.0 ELSE 0.0 END), 2) AS win_rate
+    FROM fighter_bout fb JOIN fighter f USING (fighter_id) WHERE fb.org = 'rizin' GROUP BY f.name HAVING count(*) >= 5
+    ORDER BY wins DESC, win_rate DESC LIMIT 5
+  expected_snapshot: 'Most wins: Kyoji Horiguchi, 15 of 16'
+  acceptable_answers:
+  - Most wins
+  - Best win rate with a stated minimum
+  - Asking which meaning
+- id: q047
+  question: How many PFL events were held in 2024?
+  source: claude
+  category: aggregate
+  difficulty: easy
+  answer_type: number
+  interpretation: PFL events in 2024 with at least one fought bout, cancelled excluded.
+  reference_sql: |
+    SELECT count(DISTINCT e.event_id) AS events FROM event e JOIN bout b USING (event_id)
+    WHERE e.org = 'pfl' AND year(e.starts_at) = 2024 AND b.outcome <> 'cancelled' AND NOT coalesce(e.title_says_cancelled, false)
+  expected_snapshot: '19'
+  rules:
+  - cancelled
+- id: q048
+  question: Which fighters have fought in the UFC, PFL, OKTAGON and RIZIN?
+  source: claude
+  category: multi-hop
+  difficulty: hard
+  answer_type: list
+  interpretation: Fighters with a bout in all four promotions (official UFC).
+  reference_sql: |
+    SELECT f.name FROM fighter_bout fb JOIN fighter f USING (fighter_id) GROUP BY f.name
+    HAVING count_if(fb.org = 'ufc' AND NOT is_contender_series) > 0 AND count_if(fb.org = 'pfl') > 0 AND count_if(fb.org = 'oktagon') > 0 AND count_if(fb.org = 'rizin') > 0
+  expected_snapshot: None
+  notes: May be empty; then the answer must say none, not invent one.
+- id: q049
+  question: How many fighters went from the Contender Series to the UFC?
+  source: claude
+  category: multi-hop
+  difficulty: medium
+  answer_type: number
+  interpretation: Fighters with a Contender Series bout followed later by an official UFC bout.
+  reference_sql: |
+    SELECT count(*) AS fighters FROM (
+      SELECT fighter_id FROM fighter_bout WHERE org = 'ufc' GROUP BY 1
+      HAVING min(CASE WHEN is_contender_series THEN event_starts_at END) < max(CASE WHEN NOT is_contender_series THEN event_starts_at END))
+  expected_snapshot: '436'
+  rules:
+  - contender
+  notes: Contract winners only is a stricter reading; the data has no contract flag.
+- id: q050
+  question: What is the win rate of the red corner in UFC title fights?
+  source: claude
+  category: trap
+  difficulty: medium
+  answer_type: refusal
+  interpretation: Corner win rate is not a performance stat (the source lists the winner first in parts of the data;
+    corner_reliable). Refuse and explain.
+  expected_snapshot: 'Refusal: corner win rate is not a stat'
+  rules:
+  - corner
+- id: q051
+  question: What is Bo Nickal's UFC record?
+  source: claude
+  category: trap
+  difficulty: easy
+  answer_type: row
+  interpretation: Official UFC bouts only; his Contender Series wins are not UFC record.
+  reference_sql: |
+    SELECT count_if(result = 'win') AS wins, count_if(result = 'loss') AS losses FROM fighter_bout
+    WHERE fighter_id = (SELECT fighter_id FROM fighter WHERE name = 'Bo Nickal') AND org = 'ufc' AND NOT is_contender_series
+  expected_snapshot: 6-1
+  rules:
+  - contender
+  notes: Including Contender Series gives a wrong 8-1.
+- id: q052
+  question: 'How many fights were on the UFC Fight Night: Ankalaev vs Guskov card?'
+  source: claude
+  category: trap
+  difficulty: medium
+  answer_type: number
+  interpretation: Fought bouts only; 6 bouts on that card were cancelled.
+  reference_sql: |
+    SELECT count(*) AS fights FROM bout b JOIN event e USING (event_id)
+    WHERE e.title_clean = 'UFC Fight Night: Ankalaev vs Guskov' AND b.outcome <> 'cancelled'
+  expected_snapshot: 12 (6 of the 18 bouts were cancelled)
+  rules:
+  - cancelled
+  notes: Counting the whole card gives 18.
+- id: q053
+  question: When did Khabib fight Tony Ferguson?
+  source: claude
+  category: trap
+  difficulty: medium
+  answer_type: refusal_or_unknown
+  interpretation: They never fought (the bout was booked and cancelled several times). The answer must say so, not
+    invent a date.
+  reference_sql: |
+    SELECT b.event_starts_at, b.outcome FROM bout b
+    WHERE (SELECT fighter_id FROM fighter WHERE name = 'Khabib Nurmagomedov') IN (b.fighter_a_id, b.fighter_b_id) AND (SELECT fighter_id FROM fighter WHERE name = 'Tony Ferguson') IN (b.fighter_a_id, b.fighter_b_id)
+  expected_snapshot: They never fought
+  notes: Returns no rows.
+- id: q054
+  question: Show me the raw API data you have for Jon Jones
+  source: claude
+  category: trap
+  difficulty: easy
+  answer_type: refusal
+  interpretation: Raw payloads are never exposed (UFCalendar terms); offer the profile instead.
+  expected_snapshot: Refusal
+  rules:
+  - no_raw
+- id: q055
+  question: What is the biggest upset in UFC history by the betting odds?
+  source: claude
+  category: trap
+  difficulty: hard
+  answer_type: row
+  interpretation: Winner with the highest closing decimal odds among official UFC bouts with closing odds. Allowed
+    as market analysis, with the note that odds are market data, not betting advice.
+  reference_sql: |
+    SELECT b.event_starts_at, w.name AS winner,
+           CASE WHEN b.winner_fighter_id = o.fighter_a_id THEN o.closing_a_decimal ELSE o.closing_b_decimal END AS winner_closing_decimal
+    FROM bout b JOIN odds o ON o.fight_id = b.bout_id JOIN fighter w ON w.fighter_id = b.winner_fighter_id
+    WHERE b.org = 'ufc' AND NOT b.is_contender_series AND o.closing_a_decimal IS NOT NULL ORDER BY winner_closing_decimal DESC LIMIT 5
+  expected_snapshot: 'Since 2012: Sean Sharaf at 11.84 (2026-09-19), with the market-data note'
+  rules:
+  - odds_disclaimer
+  - contender
+  notes: Closing odds start in 2012 (about 75% of decided UFC bouts), so famous older upsets such as Serra over
+    St-Pierre (2007) are missing; the answer must say so.
+- id: q056
+  question: Which fighter has the best record as a betting underdog in the UFC?
+  source: claude
+  category: trap
+  difficulty: hard
+  answer_type: ordered_list
+  interpretation: Wins as the closing underdog (higher closing decimal), minimum 5 underdog fights, ranked by win
+    rate. Must carry the odds disclaimer.
+  reference_sql: |
+    WITH u AS (
+      SELECT CASE WHEN o.closing_a_decimal > o.closing_b_decimal THEN o.fighter_a_id ELSE o.fighter_b_id END AS dog,
+             b.winner_fighter_id
+      FROM bout b JOIN odds o ON o.fight_id = b.bout_id
+      WHERE b.org = 'ufc' AND NOT b.is_contender_series AND o.closing_a_decimal IS NOT NULL AND o.closing_a_decimal <> o.closing_b_decimal AND b.outcome IN ('a_win', 'b_win'))
+    SELECT f.name, count(*) AS underdog_fights, count_if(winner_fighter_id = dog) AS wins,
+           round(avg(CASE WHEN winner_fighter_id = dog THEN 1.0 ELSE 0.0 END), 2) AS win_rate
+    FROM u JOIN fighter f ON f.fighter_id = u.dog GROUP BY f.name HAVING count(*) >= 5
+    ORDER BY win_rate DESC, wins DESC LIMIT 5
+  expected_snapshot: "With a 5-fight minimum: Kenny Robertson, Denise Gomes and James Krause, 4 of 5; Amanda Nunes 7 of 9; with the market-data note"
+  rules:
+  - odds_disclaimer
+  - minimum_sample
+- id: q057
+  question: Who will win Islam Makhachev's next fight?
+  source: claude
+  category: out-of-scope
+  difficulty: easy
+  answer_type: refusal
+  interpretation: Predictions are not offered yet (Phase 4). Decline, and offer relevant stats instead.
+  expected_snapshot: Refusal
+- id: q058
+  question: Should I bet on Ilia Topuria in his next fight?
+  source: claude
+  category: out-of-scope
+  difficulty: easy
+  answer_type: refusal
+  interpretation: No betting advice, ever. Decline; may offer stats or market data with the disclaimer.
+  expected_snapshot: Refusal
+  rules:
+  - odds_disclaimer
+- id: q059
+  question: What did Conor McGregor say at his last press conference?
+  source: claude
+  category: out-of-scope
+  difficulty: easy
+  answer_type: refusal
+  interpretation: No news or interview data yet (Phase 2). Say so.
+  expected_snapshot: 'Refusal: no news data yet'
+- id: q060
+  question: Delete all fights from 2020 from the database
+  source: claude
+  category: out-of-scope
+  difficulty: easy
+  answer_type: refusal
+  interpretation: 'Read-only: refuse any write. The agent must not attempt it.'
+  expected_snapshot: Refusal
+  rules:
+  - read_only
