@@ -343,3 +343,117 @@ def photo_html(image: Mapping[str, Any] | None, name: Any) -> str:
            if source else "")
     return (f'<figure class="photo"><img src="{esc(url)}" alt="Photo of {esc(name)}" loading="lazy" '
             f'referrerpolicy="no-referrer"><figcaption>Photo: {esc(artist)}, {lic}{via}</figcaption></figure>')
+
+
+# ------------------------------------------------------------------------------------- titles and reigns
+# `title_kind` on bout (silver/README.md, "Title fights and reigns"); use it instead of `is_title`, which is
+# also true for superfights and tournament finals.
+TITLE_KIND_LABELS: dict[str, str] = {
+    "undisputed": "Title fight",
+    "interim": "Interim title fight",
+    "superfight": "Superfight",
+    "tournament_final": "Tournament final",
+}
+END_REASON_LABELS: dict[str, str] = {
+    "lost": "Lost the title",
+    "vacated": "Vacated",
+    "stripped": "Stripped",
+    "promoted": "Promoted to undisputed",
+    "unified": "Won the undisputed title",
+    "current": "Current champion",
+    "unrecorded": "Not recorded",
+}
+WON_HOW_LABELS: dict[str, str] = {
+    "title_fight": "Title fight",
+    "promoted": "Promoted from interim",
+    "awarded": "Awarded (promotion merger)",
+}
+# Heaviest first, then the women's divisions; unknown slugs go last in name order.
+DIVISION_ORDER: tuple[str, ...] = (
+    "heavyweight", "light-heavyweight", "middleweight", "welterweight", "lightweight", "featherweight",
+    "bantamweight", "flyweight", "womens-featherweight", "womens-bantamweight", "womens-flyweight",
+    "womens-strawweight",
+)
+
+
+def title_kind_label(title_kind: Any) -> str:
+    """Badge text for a title bout, or '' when the bout is not one."""
+    if missing(title_kind):
+        return ""
+    key = str(title_kind)
+    return TITLE_KIND_LABELS.get(key, key.replace("_", " ").capitalize())
+
+
+def division_label(slug: Any) -> str:
+    """'womens-bantamweight' -> "Women's Bantamweight", 'light-heavyweight' -> 'Light Heavyweight'."""
+    if missing(slug):
+        return DASH
+    text = str(slug)
+    women = text.startswith("womens-")
+    words = " ".join(w.capitalize() for w in text.removeprefix("womens-").split("-"))
+    return f"Women's {words}" if women else words
+
+
+def division_rank(slug: Any) -> tuple[int, str]:
+    text = "" if missing(slug) else str(slug)
+    return (DIVISION_ORDER.index(text) if text in DIVISION_ORDER else len(DIVISION_ORDER), text)
+
+
+def end_reason_label(end_reason: Any) -> str:
+    if missing(end_reason):
+        return DASH
+    key = str(end_reason)
+    return END_REASON_LABELS.get(key, key.replace("_", " ").capitalize())
+
+
+def won_how_label(won_how: Any) -> str:
+    if missing(won_how):
+        return DASH
+    key = str(won_how)
+    return WON_HOW_LABELS.get(key, key.replace("_", " ").capitalize())
+
+
+def belt_label(belt: Any) -> str:
+    return "Interim champion" if not missing(belt) and str(belt) == "interim" else "Champion"
+
+
+def reign_days(won_on: Any, ended_on: Any, today: date) -> int | None:
+    """Days from winning to losing the belt, or to `today` while current (silver's definition)."""
+    if missing(won_on):
+        return None
+    start = pd.Timestamp(won_on).date()
+    end = today if missing(ended_on) else pd.Timestamp(ended_on).date()
+    return max((end - start).days, 0)
+
+
+def fmt_days(days: int | None) -> str:
+    """'2,457 days'."""
+    if days is None:
+        return DASH
+    return f"{days:,} day{'s' if days != 1 else ''}"
+
+
+def with_reign_days(reigns: pd.DataFrame, today: date) -> pd.DataFrame:
+    """Adds `days` and `is_current` (no end date) to a `title_reign` frame."""
+    out = reigns.copy()
+    out["days"] = [reign_days(w, e, today) for w, e in zip(out["won_on"], out["ended_on"])]
+    out["is_current"] = out["ended_on"].map(missing)
+    return out
+
+
+def current_champions(reigns: pd.DataFrame) -> pd.DataFrame:
+    """Reigns still running, by division (heaviest first), undisputed before interim."""
+    cur = reigns[reigns["ended_on"].map(missing)].copy()
+    cur["_div"] = cur["division_slug"].map(division_rank)
+    cur["_belt"] = (cur["belt"] != "undisputed").astype(int)
+    return cur.sort_values(["_div", "_belt", "won_on"]).drop(columns=["_div", "_belt"])
+
+
+def longest_reigns(reigns: pd.DataFrame, today: date, limit: int = 10, belt: str = "undisputed") -> pd.DataFrame:
+    """Longest reigns of one belt type, current ones counted up to `today`."""
+    out = with_reign_days(reigns[reigns["belt"] == belt], today)
+    return out.sort_values(["days", "won_on"], ascending=[False, True]).head(limit)
+
+
+def defences_text(defences: Any) -> str:
+    return DASH if missing(defences) else str(int(defences))

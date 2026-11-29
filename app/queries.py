@@ -31,7 +31,7 @@ LIMIT 5000
 """
 
 EVENT_BOUTS = """
-SELECT b.bout_id, b.ordering, b.card_section, b.sport, b.weight_class, b.is_title, b.is_main,
+SELECT b.bout_id, b.ordering, b.card_section, b.sport, b.weight_class, b.is_title, b.title_kind, b.is_main,
        b.scheduled_rounds, b.outcome, b.fighter_a_id, b.fighter_a_name, b.fighter_b_id, b.fighter_b_name,
        b.winner_fighter_id, b.method, b.method_normalized, b.finish_detail, b.end_round, b.end_time,
        b.bonus, b.corner_reliable, rs.fight_id IS NOT NULL AS has_round_stats
@@ -66,7 +66,7 @@ LIMIT 50
 # out) still appears, and names and method come without extra joins.
 FIGHTER_HISTORY = """
 SELECT b.bout_id, b.event_id, e.title_clean AS event_title, b.org, b.is_contender_series, b.event_starts_at,
-       b.sport, b.weight_class, b.is_title, b.outcome, b.fighter_a_id, b.fighter_a_name, b.fighter_b_id,
+       b.sport, b.weight_class, b.is_title, b.title_kind, b.outcome, b.fighter_a_id, b.fighter_a_name, b.fighter_b_id,
        b.fighter_b_name, b.winner_fighter_id, b.method, b.method_normalized, b.finish_detail, b.end_round,
        b.end_time
 FROM bout b
@@ -78,7 +78,7 @@ LIMIT 500
 
 FIGHT = """
 SELECT b.bout_id, b.event_id, e.title_clean AS event_title, b.org, b.is_contender_series, b.event_starts_at,
-       e.venue_city, e.venue_country, b.sport, b.weight_class, b.is_title, b.is_main, b.scheduled_rounds,
+       e.venue_city, e.venue_country, b.sport, b.weight_class, b.is_title, b.title_kind, b.is_main, b.scheduled_rounds,
        b.outcome, b.fighter_a_id, b.fighter_a_name, b.fighter_b_id, b.fighter_b_name, b.winner_fighter_id,
        b.method, b.method_normalized, b.finish_detail, b.end_round, b.end_time, b.referee, b.bonus,
        b.corner_reliable
@@ -111,4 +111,14 @@ FROM fighter_image
 WHERE fighter_id = :fighter_id AND artist IS NOT NULL AND license IS NOT NULL
 ORDER BY position
 LIMIT 1
+"""
+
+# Every UFC title reign (about 170 rows), loaded once per cache period: the Champions page and the profile
+# badge and title history all filter this frame, so a profile costs no extra statement once it is cached.
+TITLE_REIGNS = """
+SELECT reign_id, org, division_slug, belt, reign_number, fighter_id, fighter_name, won_on, won_bout_id, won_how,
+       defences, title_fights, ended_on, ended_bout_id, end_reason
+FROM title_reign
+ORDER BY division_slug, belt, won_on
+LIMIT 2000
 """

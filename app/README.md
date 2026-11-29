@@ -1,6 +1,7 @@
 # Phase 1 dashboard (Streamlit)
 
-Fighter search and profiles, an event browser with full results, fight stats, and an organisation filter.
+Fighter search and profiles, an event browser with full results, fight stats, UFC champions and title history,
+and an organisation filter.
 Reads only `mma.silver` through the Databricks SQL Statement Execution API, hosted outside Databricks
 (Streamlit Community Cloud) so viewers need no workspace account. Data by [UFCalendar](https://www.ufcalendar.com).
 
@@ -21,8 +22,11 @@ Reads only `mma.silver` through the Databricks SQL Statement Execution API, host
   download; no bulk export; bronze and raw payloads are never read.
 - **Data caveats:** cancelled events and bouts are hidden; Contender Series is its own organisation in the
   filter; nulls show as a dash or "Unknown"; the one bout with outcome `unknown` shows as "Result unknown".
+- **Titles:** title bouts are labelled from `title_kind` (title fight, interim, superfight, tournament final),
+  never `is_title`. The Champions page (`?view=champions&division=middleweight`) and the profile badge and
+  title history read `title_reign`, which is UFC only; with the UFC deselected the page says so.
 - **Warehouse load:** every result is cached for 6 hours; the fighter list (about 5,300 rows) and event list
-  (about 1,260) are loaded once and filtered in the session, so typing never queries; queries are capped by
+  (about 1,260) and the title reigns (about 170) are loaded once and filtered in the session, so typing never queries; queries are capped by
   `LIMIT` and cancelled after 90 s. A page view costs at most 3 small statements when nothing is cached.
 
 ## Run locally
