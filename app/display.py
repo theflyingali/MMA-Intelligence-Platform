@@ -14,7 +14,7 @@ import math
 import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Mapping, Sequence
 from urllib.parse import urlencode
 
 import pandas as pd
@@ -92,9 +92,12 @@ def link(text: Any, url: str) -> str:
     return f'<a href="{html.escape(url, quote=True)}" target="_self">{esc(text)}</a>'
 
 
-def html_table(headers: Sequence[str] | None, rows: Iterable[Sequence[str]], css_class: str = "t") -> str:
-    """Static table (no download or copy toolbar). Cells must already be escaped HTML. No headers, no thead."""
-    head = "<thead><tr>" + "".join(f"<th>{html.escape(h)}</th>" for h in headers) + "</tr></thead>" if headers else ""
+def html_table(headers: Sequence[str] | None, rows: Iterable[Sequence[str]], css_class: str = "t",
+               headers_are_html: bool = False) -> str:
+    """Static table (no download or copy toolbar). Cells must already be escaped HTML. No headers, no thead.
+    Headers are escaped unless `headers_are_html` (for sort links built with `sort_header`)."""
+    cell = (lambda h: h) if headers_are_html else html.escape
+    head = "<thead><tr>" + "".join(f"<th>{cell(h)}</th>" for h in headers) + "</tr></thead>" if headers else ""
     body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in row) + "</tr>" for row in rows)
     return f'<div class="tw"><table class="{css_class}">{head}<tbody>{body}</tbody></table></div>'
 
@@ -457,3 +460,41 @@ def longest_reigns(reigns: pd.DataFrame, today: date, limit: int = 10, belt: str
 
 def defences_text(defences: Any) -> str:
     return DASH if missing(defences) else str(int(defences))
+
+
+# ------------------------------------------------------------------------------------- sortable tables
+# Sorting is done in the page (clickable headers are links with `sort` and `dir` in the URL), so tables stay
+# static HTML and sorting never queries. Each sortable column maps to whether its first click sorts descending.
+CHAMPION_SORTS: dict[str, bool] = {"division": False, "champion": False, "won": True, "days": True, "defences": True}
+
+
+def parse_sort(key: Any, direction: Any, columns: Mapping[str, bool], default: str) -> tuple[str, bool]:
+    """(column, descending) from URL values; unknown columns fall back to `default` in its natural order."""
+    k = "" if missing(key) else str(key)
+    if k not in columns:
+        return default, columns[default]
+    d = "" if missing(direction) else str(direction)
+    return k, (d == "desc") if d in {"asc", "desc"} else columns[k]
+
+
+def sort_header(label: str, key: str, active: str, descending: bool, columns: Mapping[str, bool],
+                url_for: Callable[[str, str], str]) -> str:
+    """Header link: clicking the active column reverses it; another column starts in its natural order."""
+    if key == active:
+        next_dir = "asc" if descending else "desc"
+        arrow = " ▼" if descending else " ▲"
+    else:
+        next_dir, arrow = ("desc" if columns[key] else "asc"), ""
+    title = f"Sort by {label.lower()}"
+    return (f'<a href="{html.escape(url_for(key, next_dir), quote=True)}" target="_self" title="{html.escape(title)}">'
+            f"{html.escape(label)}{arrow}</a>")
+
+
+def sort_champions(current: pd.DataFrame, key: str, descending: bool) -> pd.DataFrame:
+    """Sort the current champions table; ties keep division order (heaviest first)."""
+    out = current.copy()
+    out["_div"] = out["division_slug"].map(division_rank)
+    sort_col = {"division": "_div", "champion": "_name", "won": "won_on", "days": "days", "defences": "defences"}[key]
+    out["_name"] = out["fighter_name"].map(normalise)
+    out = out.sort_values([sort_col, "_div"], ascending=[not descending, True], kind="mergesort", na_position="last")
+    return out.drop(columns=["_div", "_name"])
