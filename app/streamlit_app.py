@@ -143,6 +143,18 @@ def title_badge(row: pd.Series) -> str:
     return badge(label) if label else ""
 
 
+def last_fight_cell(row: dict[str, Any] | None, fighter_id: int, orgs: list[str]) -> str:
+    """'Win vs Opponent' over a muted 'date · method' line linking to the fight."""
+    lf = d.last_fight(row, fighter_id)
+    if lf is None:
+        return d.DASH
+    css = {"Win": "res-win", "Loss": "res-loss"}.get(lf.result, "")
+    detail = " · ".join(x for x in (lf.date, lf.method, lf.title) if x and x != d.DASH)
+    return (f'<span class="{css}">{d.esc(lf.result)}</span> vs {fighter_cell(lf.opponent_id, lf.opponent_name, orgs)}'
+            f'<br><span class="muted nowrap" style="font-size:.8rem">'
+            f'{d.link(detail, d.href("fight", orgs, id=int(lf.bout_id)))}</span>')
+
+
 def reigns_frame() -> pd.DataFrame:
     """All UFC title reigns (tiny), with `days` counted up to today for current reigns."""
     return d.with_reign_days(load("TITLE_REIGNS"), date.today())
@@ -531,6 +543,7 @@ def page_champions(orgs: list[str]) -> None:
         elif st.query_params.get(name) != value:
             st.query_params[name] = value
     current = d.sort_champions(d.current_champions(reigns), sort, desc)
+    last_fights = {int(r["champion_id"]): r for r in load("CHAMPION_LAST_FIGHTS").to_dict("records")}
     for title, part in (("Men's divisions", current[~current["division_slug"].map(d.is_womens)]),
                         ("Women's divisions", current[current["division_slug"].map(d.is_womens)])):
         if part.empty:
@@ -540,10 +553,11 @@ def page_champions(orgs: list[str]) -> None:
                                dir=st.query_params.get("dir"))),
                  fighter_cell(r["fighter_id"], r["fighter_name"], orgs) + (" " + badge("Interim") if r["belt"] == "interim" else ""),
                  bout_link(d.fmt_date(r["won_on"]), r["won_bout_id"], orgs),
-                 f'<span class="nowrap">{d.fmt_days(r["days"])}</span>', d.defences_text(r["defences"])]
+                 f'<span class="nowrap">{d.fmt_days(r["days"])}</span>', d.defences_text(r["defences"]),
+                 last_fight_cell(last_fights.get(int(r["fighter_id"])), int(r["fighter_id"]), orgs)]
                 for _, r in part.iterrows()]
         st.markdown(f"**{title}**", unsafe_allow_html=True)
-        st.markdown(d.html_table(list(columns.values()), rows), unsafe_allow_html=True)
+        st.markdown(d.html_table(list(columns.values()) + ["Last fight"], rows), unsafe_allow_html=True)
     vacant = sorted(set(reigns["division_slug"]) - set(current["division_slug"]), key=d.division_rank)
     if vacant:
         st.caption("No current champion: " + ", ".join(d.division_label(v) for v in vacant) + ".")

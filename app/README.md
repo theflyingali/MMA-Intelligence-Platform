@@ -24,7 +24,8 @@ Reads only `mma.silver` through the Databricks SQL Statement Execution API, host
   filter; nulls show as a dash or "Unknown"; the one bout with outcome `unknown` shows as "Result unknown".
 - **Titles:** title bouts are labelled from `title_kind` (title fight, interim, superfight, tournament final),
   never `is_title`. The Champions page (`?view=champions&division=middleweight`) and the profile badge and
-  title history read `title_reign`, which is UFC only; with the UFC deselected the page says so.
+  title history read `title_reign`, which is UFC only; with the UFC deselected the page says so. Each current champion's last fight
+  (any organisation) comes from one small query (`CHAMPION_LAST_FIGHTS`, about a dozen rows).
 - **Warehouse load:** every result is cached for 6 hours; the fighter list (about 5,300 rows) and event list
   (about 1,260) and the title reigns (about 170) are loaded once and filtered in the session, so typing never queries; queries are capped by
   `LIMIT` and cancelled after 90 s. A page view costs at most 3 small statements when nothing is cached.

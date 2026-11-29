@@ -486,3 +486,27 @@ def sort_champions(current: pd.DataFrame, key: str, descending: bool) -> pd.Data
     out["_name"] = out["fighter_name"].map(normalise)
     out = out.sort_values([sort_col, "_div"], ascending=[not descending, True], kind="mergesort", na_position="last")
     return out.drop(columns=["_div", "_name"])
+
+
+@dataclass(frozen=True)
+class LastFight:
+    """A champion's latest bout, from their side: 'Win' vs opponent, with date and method."""
+
+    bout_id: Any
+    result: str
+    opponent_id: Any
+    opponent_name: Any
+    date: str
+    method: str
+    title: str  # title_kind label, '' when not a title bout
+
+
+def last_fight(row: Mapping[str, Any] | None, fighter_id: int) -> LastFight | None:
+    """None when the fighter has no recorded bout."""
+    if not row or missing(row.get("bout_id")):
+        return None
+    opp_id, opp_name = opponent(row, fighter_id)
+    return LastFight(row["bout_id"], fighter_result(row.get("outcome"), row.get("winner_fighter_id"), fighter_id),
+                     opp_id, opp_name, fmt_date(row.get("event_starts_at")),
+                     method_label(row.get("method_normalized"), None, row.get("method")),
+                     title_kind_label(row.get("title_kind")))
