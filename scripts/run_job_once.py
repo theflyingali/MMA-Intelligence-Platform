@@ -1,7 +1,8 @@
-"""Run the bronze or silver load once on Databricks serverless, without the Databricks CLI.
+"""Run the ingestion, bronze or silver once on Databricks serverless, without the Databricks CLI.
 
     python scripts/run_job_once.py bronze -- --schema=bronze_dev --max-events=10 --dry-run=true
     python scripts/run_job_once.py silver -- --source-schema=bronze --target-schema=silver --dry-run=true
+    python scripts/run_job_once.py ingest -- --org=ufc --boards --budget=10 --output-dir=... --secret-scope=mma --dry-run
 
 Everything after `--` is passed to the job's own CLI (see `bronze/ufcal_bronze/cli.py` and
 `silver/ufcal_silver/cli.py`; defaults are the full-dataset schemas `bronze` and `silver`, so ALWAYS
@@ -30,13 +31,19 @@ REMOTE_ROOT = "/Workspace/Shared"
 
 @dataclass(frozen=True)
 class Layer:
-    folder: str  # directory in the repo, also the upload root
-    entry: str  # python file inside it
+    folder: str  # directory in the repo that is the upload root ("" for the repo root)
+    entry: str  # python file, relative to the upload root
+    include: tuple[str, ...] = ()  # with folder "": only these top-level directories are uploaded
+    dependencies: tuple[str, ...] = ()  # pip requirements for the serverless environment
 
 
 LAYERS = {
     "bronze": Layer("bronze", "run_bronze.py"),
     "silver": Layer("silver", "run_silver.py"),
+    # Same entry point and dependencies as the ingest task in databricks.yml. It calls the UFCalendar API and
+    # writes the manifest, so it takes the same run lock as the scheduled job.
+    "ingest": Layer("", "jobs/run_ufcalendar.py", include=("jobs", "ingestion"),
+                    dependencies=("requests>=2.32", "python-dotenv>=1.0")),
 }
 
 
@@ -61,7 +68,8 @@ def remote_dir(layer: str) -> str:
 def python_files(layer: Layer, repo: Path = REPO) -> list[tuple[str, Path]]:
     """(path relative to the layer folder, local file) for every file the job needs: code and curated data (.csv)."""
     root = repo / layer.folder
-    return [(p.relative_to(root).as_posix(), p) for p in sorted(root.rglob("*"))
+    roots = [root / d for d in layer.include] if layer.include else [root]
+    return [(p.relative_to(root).as_posix(), p) for r in roots for p in sorted(r.rglob("*"))
             if p.is_file() and p.suffix in (".py", ".csv") and "__pycache__" not in p.parts]
 
 
@@ -88,7 +96,8 @@ def main(argv: list[str]) -> int:
             tasks=[jobs.SubmitTask(
                 task_key="run", environment_key="env",
                 spark_python_task=jobs.SparkPythonTask(python_file=f"{folder}/{layer.entry}", parameters=job_params))],
-            environments=[jobs.JobEnvironment(environment_key="env", spec=compute.Environment(environment_version="4"))],
+            environments=[jobs.JobEnvironment(environment_key="env", spec=compute.Environment(
+                environment_version="4", dependencies=list(layer.dependencies) or None))],
             timeout_seconds=args.timeout_min * 60,
         )
         try:

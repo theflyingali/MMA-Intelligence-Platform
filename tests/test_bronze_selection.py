@@ -24,6 +24,8 @@ def listing():
         "fight_rounds": [lf(f"fight_rounds/ingest_date=2026-10-30/{i}.json") for i in (100, 101, 200, 300)],
         "fighter": [lf(f"fighter/ingest_date=2026-10-30/{i}.json") for i in (1, 2, 3, 4, 9)],
         "events_list": [lf("events_list/ingest_date=2026-10-30/ufc_completed_081048Z_p1.json")],
+        "champions": [lf("champions/ingest_date=2026-10-30/all.json")],
+        "rankings": [lf("rankings/ingest_date=2026-10-30/ufc.json"), lf("rankings/ingest_date=2026-10-30/pfl.json")],
     }
 
 
@@ -45,7 +47,12 @@ def test_eligible_drops_manifest_lock_runs_empty_and_in_flight_files():
 def test_full_run_takes_everything_not_yet_loaded():
     plan = plan_run(listing(), {}, root=ROOT, now=NOW, card_ids_for=no_cards)
     assert {ep: len(fs) for ep, fs in plan.items()} == {
-        "events_list": 1, "event": 3, "event_odds": 3, "fight_rounds": 4, "fighter": 5}
+        "events_list": 1, "event": 3, "event_odds": 3, "fight_rounds": 4, "fighter": 5, "champions": 1, "rankings": 2}
+
+
+def test_subset_still_loads_boards_whole():
+    plan = plan_run(listing(), {}, root=ROOT, now=NOW, max_events=1, card_ids_for=lambda files: (set(), set()))
+    assert len(plan["champions"]) == 1 and len(plan["rankings"]) == 2
 
 
 def test_loaded_files_are_skipped_and_a_changed_file_is_reloaded():

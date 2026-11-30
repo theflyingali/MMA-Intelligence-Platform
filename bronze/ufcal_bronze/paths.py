@@ -11,7 +11,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-ENDPOINTS = ("events_list", "event", "event_odds", "fight_rounds", "fighter")
+ENDPOINTS = ("events_list", "event", "event_odds", "fight_rounds", "fighter", "champions", "rankings")
+# Whole-board snapshots (named `all.json` and `<org>.json`), loaded whole like `events_list` pages.
+BOARD_ENDPOINTS = ("champions", "rankings")
 
 _PARTITION = re.compile(r"^ingest_date=(\d{4}-\d{2}-\d{2})$")
 _NAME = re.compile(r"^(?P<stem>[^/]+?)(?:__\d{6}Z)?\.json$")
@@ -22,7 +24,7 @@ class LandingFile:
     path: str
     endpoint: str
     ingest_date: str
-    name_id: int | None  # numeric id from the file name; None for events_list pages
+    name_id: int | None  # numeric id from the file name; None for events_list pages and boards
 
 
 def normalise(path: str) -> str:

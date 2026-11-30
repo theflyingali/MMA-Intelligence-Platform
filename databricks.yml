@@ -64,6 +64,7 @@ resources:
             parameters:
               - --org=${var.incremental_orgs}
               - --max-events=10
+              - --boards
               - --budget=${var.incremental_budget}
               - --rpm=${var.incremental_rpm}
               - --output-dir=${var.landing_dir}

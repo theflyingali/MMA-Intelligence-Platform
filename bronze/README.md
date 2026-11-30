@@ -11,6 +11,8 @@ reads the landing volume; it never calls the UFCalendar API.
 | `ufcal_event_odds` | event's odds | `data.event.id` |
 | `ufcal_fight_rounds` | fight's round stats | `meta.fight_id` |
 | `ufcal_fighter` | fighter | `data.id` |
+| `ufcal_champions` | the champions board (one row) | fixed key 0 |
+| `ufcal_rankings` | one org's official rankings board | fixed key per org (`ufc` 1, `pfl` 2, `oktagon` 3, `bkfc` 4, `rizin` 5) |
 | `ufcal_ingest_log` | landing file version (loaded or rejected, with reason) | path + modification time |
 
 Each bronze row keeps the raw API response in `payload` (JSON text), plus `key`, `fetched_at`,
@@ -24,7 +26,10 @@ silver explodes them.
   path). An incoming row never replaces a newer stored one, and reprocessing a file changes nothing.
 - **Incremental:** the log table remembers which file versions were loaded. A rewritten file (new
   modification time) is loaded again.
-- **Safe with files still arriving:** only `*.json` under the five endpoint folders is read (so
+- **Boards:** champions and rankings have no numeric id, so each board has a fixed key and the latest fetch is
+  the current board (earlier snapshots stay in the landing files). They are always loaded whole, like
+  `events_list`, and an endpoint folder that does not exist yet is treated as empty.
+- **Safe with files still arriving:** only `*.json` under the seven endpoint folders is read (so
   `_manifest.json`, `_lock.json` and `_runs/` are never data). Empty files and files modified in
   the last `--quiet-minutes` (default 10) are skipped and picked up on a later run. Truncated JSON,
   non-200 envelopes and malformed payloads are logged as `rejected` and never reach bronze.

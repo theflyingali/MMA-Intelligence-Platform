@@ -16,7 +16,7 @@ PLAYED = {"completed", "no_contest"}
 @dataclass
 class Task:
     endpoint: str
-    key: int
+    key: int | str
     path: str
     etag: str | None = None
     event_id: int | None = None
@@ -142,6 +142,30 @@ def page_is_exhausted(
     )
 
 
+# Orgs with an official rankings board at UFCalendar (RIZIN has none); champions cover every launch org.
+RANKING_ORGS = ("ufc", "pfl", "oktagon")
+BOARD_REFRESH_HOURS = 24.0  # below the 72 h run interval, so clock jitter never skips a scheduled run
+
+
+def board_tasks(orgs: list[str], manifest: Manifest, now: datetime,
+                refresh_hours: float = BOARD_REFRESH_HOURS) -> list[Task]:
+    """Current champions (one call for every org) and the official rankings board of each org that has one.
+
+    A board is due when it was never fetched or was fetched more than `refresh_hours` ago. The stored ETag is
+    sent, so an unchanged board costs a request but writes no file.
+    """
+    wanted = [("champions", "champions", "/champions")]
+    wanted += [("rankings", f"rankings_{org}", f"/rankings/{org}") for org in orgs if org in RANKING_ORGS]
+    tasks = []
+    for endpoint, key, path in wanted:
+        entry = manifest.get("board", key) or {}
+        fetched = entry.get("fetched_at")
+        if fetched and (now - parse_ts(fetched)).total_seconds() < refresh_hours * 3600:
+            continue
+        tasks.append(Task(endpoint, key, path, etag=entry.get("etag")))
+    return tasks
+
+
 def estimate_requests(
     *,
     list_pages: int,
@@ -149,6 +173,7 @@ def estimate_requests(
     refresh_events: int,
     pending: list[Task],
     avg_fights: int,
+    boards: int = 0,
 ) -> dict[str, int]:
     """Request count per endpoint. New-event rounds and fighters are estimates (fighters an upper bound)."""
     counts: Counter[str] = Counter(t.endpoint for t in pending)
@@ -157,4 +182,5 @@ def estimate_requests(
     counts["event_odds"] += new_events + refresh_events
     counts["fight_rounds"] += new_events * avg_fights
     counts["fighter"] += new_events * avg_fights * 2
+    counts["board"] += boards
     return {k: v for k, v in counts.items() if v}

@@ -160,3 +160,45 @@ def test_dry_run_makes_no_calls(api, clock, settings):
     assert est["requests_by_endpoint"]["events_list"] == 1
     assert est["total_requests"] == 1 + 10 + 10 + 10 * 12 + 10 * 24
     assert not (settings.local_root / "_manifest.json").exists()
+
+
+# ---- boards (champions and rankings) ----------------------------------------
+
+def test_board_tasks_cover_champions_and_orgs_with_rankings_only():
+    from ingestion.ufcalendar.planner import board_tasks
+
+    tasks = board_tasks(["ufc", "rizin", "pfl"], Manifest(), NOW)
+    assert [(t.endpoint, t.key, t.path) for t in tasks] == [
+        ("champions", "champions", "/champions"), ("rankings", "rankings_ufc", "/rankings/ufc"),
+        ("rankings", "rankings_pfl", "/rankings/pfl")]
+
+
+def test_board_refetched_only_after_a_day_with_its_etag():
+    from ingestion.ufcalendar.planner import board_tasks
+
+    m = Manifest()
+    m.record("board", "champions", fetched_at=iso(NOW - timedelta(hours=5)), etag='W/"c"')
+    m.record("board", "rankings_ufc", fetched_at=iso(NOW - timedelta(hours=30)), etag='W/"r"')
+    tasks = board_tasks(["ufc"], m, NOW)
+    assert [(t.key, t.etag) for t in tasks] == [("rankings_ufc", 'W/"r"')]
+
+
+def test_boards_run_first_land_one_file_each_and_are_opt_in(api, clock, settings):
+    m = Manifest()
+    client = FakeClient(api, clock)
+    sink = LocalSink(settings.local_root)
+    Runner(replace(settings, orgs=["ufc", "rizin"], boards=True), client, sink, m, "r1", now=clock).run()
+    assert client.calls[:2] == [("champions", "/champions"), ("rankings", "/rankings/ufc")]
+    landed = sorted(p.relative_to(settings.local_root).as_posix()
+                    for p in settings.local_root.rglob("*.json") if p.parent.name.startswith("ingest_date"))
+    assert "champions/ingest_date=2026-10-30/all.json" in landed and "rankings/ingest_date=2026-10-30/ufc.json" in landed
+    assert set(m.entries("board")) == {"champions", "rankings_ufc"}
+
+    client2 = FakeClient(api, clock)
+    Runner(replace(settings, orgs=["ufc"]), client2, sink, m, "r2", now=clock).run()  # no --boards
+    assert not any(ep in {"champions", "rankings"} for ep, _ in client2.calls)
+
+
+def test_old_manifest_without_board_section_still_loads():
+    m = Manifest.from_json('{"version": 1, "event": {}, "event_odds": {}, "fight_rounds": {}, "fighter": {}}')
+    assert m.entries("board") == {} and m.counts()["board"] == 0

@@ -61,6 +61,11 @@ class FakeApi:
             return 200, {"data": {"fights": []}, "meta": {}}
         if parts[0] == "fights":
             return 200, {"data": [{"round": 1, "fighter_id": 1}], "meta": {}}
+        if parts == ["champions"]:
+            return 200, {"data": [{"org": "ufc", "division": "lightweight", "rank": 0, "fighter_id": 1}], "meta": {}}
+        if parts[0] == "rankings" and len(parts) == 2:
+            return 200, {"data": {"org": parts[1], "board": "official", "snapshot_date": "2026-10-28",
+                                  "divisions": []}, "meta": {}}
         if parts[0] == "fighters":
             return 200, {"data": {"id": int(parts[1])}, "meta": {}}
         return 404, {"error": {"code": "not_found"}}

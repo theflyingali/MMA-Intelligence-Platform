@@ -16,6 +16,8 @@ payload, so silver can always be rebuilt (`--full-refresh`).
 | `fighter_record` | fighter and record type | Long format from `records`, which is keyed by type (`pro_mma`, `ufc`, `amateur_mma`, ...) |
 | `fighter_image` | fighter and position | Photos from `images` (Wikimedia Commons / CC only, 771 for 340 fighters on 2026-11-26). `artist` and `license` must be shown with the photo; the DQ report counts photos without them (`images_without_credit`) |
 | `title_reign` | UFC title reign | One row per undisputed or interim reign: `won_on`, `ended_on` (null while current), `end_reason` (`lost`, `vacated`, `stripped`, `promoted`, `unified`, `current`, or `unrecorded` for a gap), `defences`, `won_how` (`title_fight`, `promoted`, `awarded`). Rebuilt in full on every run from `bout` plus two curated files (below). Dates are the event's local date. Reign length: `datediff(coalesce(ended_on, current_date()), won_on)` |
+| `champion` | org and division | Current champions from the official board (UFC and OKTAGON in practice; BKFC dropped). `fighter_id` can be null when the source cannot match the name. Rebuilt in full from bronze on every run |
+| `ranking` | org, division and rank | Current official rankings (UFC, PFL, OKTAGON): `rank` (0 = champion), `is_champion`, `movement` against the previous board, `is_new`, `snapshot_date`. Divisions include `mens-pound-for-pound`, `womens-pound-for-pound` and OKTAGON's `pound-for-pound`. Ranks can tie. Rebuilt in full from bronze on every run |
 
 Every row carries `fetched_at` and `_bronze_ingested_at`.
 
@@ -76,7 +78,8 @@ changing a cleaning rule.
 ## Data-quality report (printed every run, nothing is enforced)
 Row counts per table, events without bouts, unknown outcomes, played bouts without round stats,
 round or odds rows without a bout, card fighters missing from `fighter`, fighters without a date of
-birth, sponsor prefixes stripped, and leads for review. Missing round stats are expected for old
+birth, sponsor prefixes stripped, and leads for review; ranked fighters and champions with no matching fighter row
+(`ranked_without_fighter_row`, 10 on 2026-11-30, mostly PFL; `champions_without_fighter_row`). Missing round stats are expected for old
 events and for files still inside bronze's quiet window.
 
 ## Known data caveats (found on the full history, 2026-11-23)

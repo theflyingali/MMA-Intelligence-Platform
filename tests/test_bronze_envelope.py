@@ -114,3 +114,39 @@ def test_card_ids_skip_cancelled_fighters_but_keep_all_fights():
 def test_unknown_endpoint_raises():
     with pytest.raises(ValueError):
         parse_envelope("scorecards", envelope({}))
+
+
+# ---- boards ------------------------------------------------------------------------------------
+
+def test_champions_is_one_row_with_the_fixed_key():
+    from bronze.ufcal_bronze.envelope import CHAMPIONS_KEY
+
+    text = envelope({"data": [{"org": "ufc", "division": "lightweight", "rank": 0}], "meta": {}})
+    p = parse_envelope("champions", text)
+    assert p.reject is None and len(p.rows) == 1 and p.rows[0].key == CHAMPIONS_KEY
+    assert parse_envelope("champions", envelope({"data": {"x": 1}})).reject == "bad_data"
+
+
+def test_rankings_row_is_keyed_by_org():
+    from bronze.ufcal_bronze.envelope import BOARD_KEYS
+
+    board = {"org": "pfl", "board": "official", "snapshot_date": "2026-11-01", "divisions": []}
+    p = parse_envelope("rankings", envelope({"data": board, "meta": {}}))
+    assert p.rows[0].key == BOARD_KEYS["pfl"] and p.rows[0].org == "pfl"
+    assert parse_envelope("rankings", envelope({"data": {**board, "org": "xyz"}})).reject == "missing_key"
+
+
+def test_board_landing_paths_are_data():
+    from bronze.ufcal_bronze.paths import parse_landing_path
+
+    root = "/Volumes/mma/raw/landing/ufcalendar"
+    f = parse_landing_path(f"dbfs:{root}/rankings/ingest_date=2026-11-30/ufc.json", root)
+    assert f is not None and f.endpoint == "rankings" and f.name_id is None
+    assert parse_landing_path(f"{root}/champions/ingest_date=2026-11-30/all__061502Z.json", root).endpoint == "champions"
+
+
+def test_missing_folder_error_is_recognised():
+    from bronze.ufcal_bronze.spark_io import folder_missing
+
+    assert folder_missing(Exception("[PATH_NOT_FOUND] Path does not exist: /Volumes/x/champions."))
+    assert not folder_missing(Exception("PERMISSION_DENIED"))

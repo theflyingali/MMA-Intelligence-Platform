@@ -1,4 +1,4 @@
-"""Orchestration: events list -> event -> odds -> rounds -> fighters, with the manifest kept current."""
+"""Orchestration: boards (optional) -> events list -> event -> odds -> rounds -> fighters, with the manifest kept current."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from .config import Settings
 from .manifest import Manifest
 from .planner import (
     Task,
+    board_tasks,
     event_fetch_reason,
     event_task,
     events_newest_first,
@@ -89,6 +90,8 @@ class Runner:
             if self.s.dry_run:
                 self.summary.estimate = self._estimate()
             else:
+                if self.s.boards:  # first: four small calls that a budget stop on events must not starve
+                    self._fetch_boards()
                 for org in self.s.orgs:
                     self._ingest_org(org)
                 # Anything still owed for events not on this run's list pages (e.g. after a budget stop).
@@ -181,6 +184,19 @@ class Runner:
             status=data.get("status"), fights=fights, fighter_ids=fighter_ids,
         )
 
+    def _fetch_boards(self) -> None:
+        """Current champions and official rankings: one landing file per board, named by org."""
+        for task in board_tasks(self.s.orgs, self.manifest, self.now()):
+            resp = self._get(task)
+            if resp is None:
+                continue
+            fields: dict[str, Any] = {"fetched_at": resp.fetched_at, "http_status": resp.status}
+            if resp.status == 200:
+                name = "all" if task.endpoint == "champions" else str(task.key).removeprefix("rankings_")
+                fields["path"] = self._land(task.endpoint, resp, name)
+                fields["etag"] = resp.etag
+            self.manifest.record("board", task.key, **fields)
+
     def _run_children(self, event_id: int | str) -> None:
         for task in pending_children(event_id, self.manifest):
             resp = self._get(task)
@@ -245,9 +261,10 @@ class Runner:
             else:
                 notes.append("new events unknown without --discover; counted as 0")
         pending = [t for eid in events_newest_first(self.manifest) for t in pending_children(eid, self.manifest)]
+        boards = len(board_tasks(self.s.orgs, self.manifest, now)) if self.s.boards else 0
         counts = estimate_requests(
             list_pages=list_pages, new_events=new_events, refresh_events=refresh_events,
-            pending=pending, avg_fights=self.s.avg_fights,
+            pending=pending, avg_fights=self.s.avg_fights, boards=boards,
         )
         total = sum(counts.values())
         if new_events:
