@@ -138,3 +138,42 @@ FROM (
 WHERE rn = 1
 LIMIT 100
 """
+
+# Fighter photos (first credited image each) for the current champions' cards. About a dozen rows.
+CHAMPION_IMAGES = """
+SELECT fighter_id, url, license, license_url, artist, source_page
+FROM (
+  SELECT i.*, row_number() OVER (PARTITION BY i.fighter_id ORDER BY i.position) AS rn
+  FROM fighter_image i
+  WHERE i.fighter_id IN (SELECT DISTINCT fighter_id FROM title_reign WHERE ended_on IS NULL)
+    AND i.artist IS NOT NULL AND i.license IS NOT NULL
+) t
+WHERE rn = 1
+LIMIT 100
+"""
+
+# Both fighters of one bout for the fight page's tale of the tape, each with their first credited photo.
+# Two rows; ids that are unknown are passed as -1.
+FIGHT_FIGHTERS = """
+SELECT f.fighter_id, f.name, f.country_code, f.height_cm, f.reach_cm, f.stance, f.dob,
+       i.url, i.license, i.license_url, i.artist, i.source_page
+FROM fighter f
+LEFT JOIN (
+  SELECT fighter_id, url, license, license_url, artist, source_page,
+         row_number() OVER (PARTITION BY fighter_id ORDER BY position) AS rn
+  FROM fighter_image
+  WHERE fighter_id IN (:fighter_a, :fighter_b) AND artist IS NOT NULL AND license IS NOT NULL
+) i ON i.fighter_id = f.fighter_id AND i.rn = 1
+WHERE f.fighter_id IN (:fighter_a, :fighter_b)
+"""
+
+# Distribution of the career averages (99 quantiles per stat) over fighters with at least 5 bouts of stats, so a
+# profile can say "better than 72% of fighters". One row, loaded once per cache period.
+STAT_PERCENTILE_MIN_BOUTS = 5
+_QUANTILES = ", ".join(f"{i / 100:.2f}" for i in range(1, 100))
+STAT_PERCENTILES = (
+    "SELECT count(*) AS fighters, "
+    + ", ".join(f"percentile_approx({c}, array({_QUANTILES})) AS {c}"
+                for c in ("slpm", "str_acc", "sapm", "str_def", "td_avg", "td_acc", "td_def", "sub_avg"))
+    + f" FROM fighter WHERE stats_bouts >= {STAT_PERCENTILE_MIN_BOUTS}"
+)
