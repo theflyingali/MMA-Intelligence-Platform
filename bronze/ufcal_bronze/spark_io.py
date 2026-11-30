@@ -75,17 +75,29 @@ def ensure_tables(spark: Any, catalog: str, schema: str) -> None:
 
 # ---- listing and log ---------------------------------------------------------------------------
 
+def folder_missing(exc: Exception) -> bool:
+    """True for Spark's 'path does not exist' error (the class differs between Spark versions and serverless)."""
+    text = str(exc)
+    return "PATH_NOT_FOUND" in text or "Path does not exist" in text
+
+
 def list_endpoint(spark: Any, root: str, endpoint: str) -> list[ListedFile]:
     """Data files under one endpoint folder, with size and modification time (content is not read)."""
     from pyspark.sql import functions as F
 
-    df = (
-        spark.read.format("binaryFile")
-        .option("pathGlobFilter", "*.json")
-        .option("recursiveFileLookup", "true")
-        .load(f"{root.rstrip('/')}/{endpoint}")
-        .select("path", "length", F.col("modificationTime").cast("double").alias("mtime"))
-    )
+    try:
+        df = (
+            spark.read.format("binaryFile")
+            .option("pathGlobFilter", "*.json")
+            .option("recursiveFileLookup", "true")
+            .load(f"{root.rstrip('/')}/{endpoint}")
+            .select("path", "length", F.col("modificationTime").cast("double").alias("mtime"))
+        )
+    except Exception as exc:  # a folder that has never been written (e.g. a newly added endpoint) is empty
+        if folder_missing(exc):
+            log.info("%s: no landing folder yet", endpoint)
+            return []
+        raise
     # mtime as epoch seconds: collecting timestamps would depend on the Python process time zone.
     return [ListedFile(normalise(r["path"]), int(r["length"]), from_epoch(r["mtime"])) for r in df.collect()]
 

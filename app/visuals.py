@@ -36,9 +36,9 @@ def _a(text: Any, url: str, css: str = "") -> str:
     return f'<a{cls} href="{d.esc(url)}" target="_self">{d.esc(text)}</a>'
 
 
-def fighter_link(fighter_id: Any, name: Any, orgs: Sequence[str]) -> str:
+def fighter_link(fighter_id: Any, name: Any, scope: d.Scope) -> str:
     """Name linked to the profile, or plain text when the fighter id is unknown."""
-    return _a(name, d.href("fighter", orgs, id=int(fighter_id))) if not d.missing(fighter_id) else d.esc(name)
+    return _a(name, d.href("fighter", scope, id=int(fighter_id))) if not d.missing(fighter_id) else d.esc(name)
 
 
 # ------------------------------------------------------------------------------------------- small pieces
@@ -187,7 +187,9 @@ def css_url(url: str) -> str:
 
 def has_credited_photo(image: Mapping[str, Any] | None) -> bool:
     """A photo may be shown only with an https URL, the photographer and the licence (CC terms)."""
-    return bool(image and _safe_url(image.get("url")) and not d.missing(image.get("artist"))
+    if image is None:
+        return False
+    return bool(_safe_url(image.get("url")) and not d.missing(image.get("artist"))
                 and not d.missing(image.get("license")))
 
 
@@ -225,28 +227,36 @@ def split_title(title: Any) -> tuple[str, str]:
     return (prefix.strip(), rest.strip()) if sep and rest.strip() else ("", text.strip())
 
 
-def event_card(event: Mapping[str, Any], orgs: Sequence[str]) -> str:
-    """Clickable card: date block, organisation, title, place and the number of bouts."""
+def event_card(event: Mapping[str, Any], scope: d.Scope) -> str:
+    """Clickable card: date block, organisation, title, place and the number of fights.
+
+    Contender Series (UFC's development series, not an organisation) gets an outlined card and a 'Series' tag.
+    """
     ts = pd.Timestamp(event["starts_at"]) if not d.missing(event.get("starts_at")) else None
     key = str(event.get("org_key") or "")
+    series = key == "dwcs"
     prefix, headline = split_title(event.get("title_clean"))
     place = ", ".join(str(x) for x in (event.get("venue_city"), event.get("venue_country")) if not d.missing(x))
-    tags = [d.org_label(key)] + (["PPV"] if d.truthy(event.get("is_ppv")) else [])
+    tags = (["UFC", "Contender Series"] if series else [d.org_label(key)]) + (["PPV"] if d.truthy(event.get("is_ppv")) else [])
     bouts = 0 if d.missing(event.get("played_bouts")) else int(event["played_bouts"])
+    titles = 0 if d.missing(event.get("title_bouts")) else int(event["title_bouts"])
     date_block = (f'<div class="edate"><span class="d">{ts.day}</span><span class="m">{ts.strftime("%b")}</span></div>'
                   if ts is not None else '<div class="edate"><span class="d">?</span></div>')
-    body = (f'<div class="ebody"><div class="eorg">{d.esc(" · ".join(tags))}</div>'
+    body = (f'<div class="ebody"><div class="eorg">{d.esc(" · ".join(tags))}'
+            + (' <span class="tag-series">Series</span>' if series else "") + "</div>"
             + (f'<div class="eprefix">{d.esc(prefix)}</div>' if prefix else "")
             + f'<div class="etitle">{d.esc(headline)}</div>'
             + (f'<div class="eplace">📍 {d.esc(place)}</div>' if place else "")
-            + ('<div class="eplace">No bouts listed</div>' if bouts == 0 else "") + "</div>")
-    count = f'<div class="ebouts"><b>{bouts}</b><span>bouts</span></div>' if bouts else ""
-    url = d.href("event", orgs, id=int(event["event_id"]))
-    return (f'<a class="ecard" href="{d.esc(url)}" target="_self" style="--org:{ORG_COLOURS.get(key, "#8B949E")}">'
+            + (f'<div class="eplace">🏆 {titles} title fight{"s" if titles != 1 else ""}</div>' if titles else "")
+            + ('<div class="eplace">No fights listed</div>' if bouts == 0 else "") + "</div>")
+    count = f'<div class="ebouts"><b>{bouts}</b><span>fights</span></div>' if bouts else ""
+    url = d.href("event", scope, id=int(event["event_id"]))
+    css = "ecard series" if series else "ecard"
+    return (f'<a class="{css}" href="{d.esc(url)}" target="_self" style="--org:{ORG_COLOURS.get(key, "#8B949E")}">'
             f"{date_block}{body}{count}</a>")
 
 
-def event_grid_by_month(events: Iterable[Mapping[str, Any]], orgs: Sequence[str]) -> str:
+def event_grid_by_month(events: Iterable[Mapping[str, Any]], scope: d.Scope) -> str:
     """Event cards under month headings, in the order given (newest first)."""
     out, current = [], None
     for e in events:
@@ -256,7 +266,7 @@ def event_grid_by_month(events: Iterable[Mapping[str, Any]], orgs: Sequence[str]
                 out.append("</div>")
             out.append(f'<div class="month">{d.esc(month)}</div><div class="grid">')
             current = month
-        out.append(event_card(e, orgs))
+        out.append(event_card(e, scope))
     if current is not None:
         out.append("</div>")
     return "".join(out)
@@ -276,7 +286,7 @@ def finish_rate(counts: Mapping[str, int]) -> float | None:
     return None if total == 0 else (counts.get("KO/TKO", 0) + counts.get("Submission", 0)) / total
 
 
-def bout_card(row: Mapping[str, Any], orgs: Sequence[str], notes: str = "") -> str:
+def bout_card(row: Mapping[str, Any], scope: d.Scope, notes: str = "") -> str:
     """One bout: winner (gold W) def. loser (dimmed), then method chip, round, weight class and notes.
 
     Undecided bouts keep the listed order with the result in the middle (see `display.bout_headline`).
@@ -284,8 +294,8 @@ def bout_card(row: Mapping[str, Any], orgs: Sequence[str], notes: str = "") -> s
     """
     h = d.bout_headline(row)
     decided = h.connector == "def."
-    first = f'{result_badge("Win") if decided else ""}{fighter_link(h.first_id, h.first_name, orgs)}'
-    second = fighter_link(h.second_id, h.second_name, orgs)
+    first = f'{result_badge("Win") if decided else ""}{fighter_link(h.first_id, h.first_name, scope)}'
+    second = fighter_link(h.second_id, h.second_name, scope)
     middle = '<div class="vs">def.</div>' if decided else f'<div class="vs note">{d.esc(h.note or "vs")}</div>'
     matchup = (f'<div class="matchup"><div class="side">{first}</div>{middle}'
                f'<div class="side right{" lose" if decided else ""}">{second}</div></div>')
@@ -293,7 +303,7 @@ def bout_card(row: Mapping[str, Any], orgs: Sequence[str], notes: str = "") -> s
             f'<span class="nowrap">{d.esc(d.round_time(row.get("end_round"), row.get("end_time")))}</span>',
             f'<span class="dim">{d.esc(d.tidy_weight_class(row.get("weight_class")))}</span>', notes]
     stats = "Fight stats ›" if d.truthy(row.get("has_round_stats", True)) else "Details ›"
-    meta.append(f'<span class="more">{_a(stats, d.href("fight", orgs, id=int(row["bout_id"])))}</span>')
+    meta.append(f'<span class="more">{_a(stats, d.href("fight", scope, id=int(row["bout_id"])))}</span>')
     title = " is-title" if d.title_kind_label(row.get("title_kind")) else ""
     return f'<div class="bout{title}">{matchup}<div class="bmeta">{"".join(m for m in meta if m)}</div></div>'
 
@@ -398,12 +408,12 @@ def record_card(label: str, wins: Any, losses: Any, draws: Any, no_contests: Any
             f"{record_bar(wins, losses, draws, no_contests)}</div>")
 
 
-def belt_card(reign: Mapping[str, Any], orgs: Sequence[str]) -> str:
+def belt_card(reign: Mapping[str, Any], scope: d.Scope) -> str:
     """A title reign on a profile: division, dates, length and defences."""
     interim = str(reign.get("belt")) == "interim"
     won = d.fmt_date(reign.get("won_on"))
     if not d.missing(reign.get("won_bout_id")):
-        won = _a(won, d.href("fight", orgs, id=int(reign["won_bout_id"])))
+        won = _a(won, d.href("fight", scope, id=int(reign["won_bout_id"])))
     current = d.truthy(reign.get("is_current"))
     ended = "now" if current else d.esc(d.fmt_date(reign.get("ended_on")))
     days = reign.get("days")
@@ -415,19 +425,19 @@ def belt_card(reign: Mapping[str, Any], orgs: Sequence[str]) -> str:
             f'<div class="end">{d.esc(d.end_reason_label(reign.get("end_reason")))}</div></div>')
 
 
-def history_row(b: Mapping[str, Any], fighter_id: int, orgs: Sequence[str]) -> str:
+def history_row(b: Mapping[str, Any], fighter_id: int, scope: d.Scope) -> str:
     """One past fight from the fighter's side: result, opponent, method, event, link to the fight."""
     result = d.fighter_result(b.get("outcome"), b.get("winner_fighter_id"), fighter_id)
     opp_id, opp_name = d.opponent(b, fighter_id)
     code = RESULT_CODES.get(result, "U")
     org = d.org_label(str(b.get("org_key") or ""))
-    opp = (f'<div><div class="opp">{fighter_link(opp_id, opp_name, orgs)} {title_badge(b.get("title_kind"))}</div>'
+    opp = (f'<div><div class="opp">{fighter_link(opp_id, opp_name, scope)} {title_badge(b.get("title_kind"))}</div>'
            f'<div class="small">{d.esc(d.fmt_date(b.get("event_starts_at")))} · {d.esc(d.tidy_weight_class(b.get("weight_class")))}</div></div>')
     meth = (f'<div class="meth">{method_chip(b.get("method_normalized"), None, b.get("method"))}'
             f'<div class="small">{d.esc(" · ".join(x for x in (method_detail(b.get("method_normalized"), b.get("finish_detail"), b.get("method")), d.round_time(b.get("end_round"), b.get("end_time"))) if x and x != d.DASH), "")}</div></div>')
-    ev = (f'<div class="ev">{_a(b.get("event_title"), d.href("event", orgs, id=int(b["event_id"])))}'
+    ev = (f'<div class="ev">{_a(b.get("event_title"), d.href("event", scope, id=int(b["event_id"])))}'
           f'<div class="small">{d.esc(org)}</div></div>')
-    go = f'<div class="go">{_a("Fight ›", d.href("fight", orgs, id=int(b["bout_id"])))}</div>'
+    go = f'<div class="go">{_a("Fight ›", d.href("fight", scope, id=int(b["bout_id"])))}</div>'
     return f'<div class="hrow r-{code}">{result_badge(result)}{opp}{meth}{ev}{go}</div>'
 
 
@@ -435,11 +445,11 @@ def history_row(b: Mapping[str, Any], fighter_id: int, orgs: Sequence[str]) -> s
 
 
 def corner_card(fighter_id: Any, name: Any, image: Mapping[str, Any] | None, country_code: Any,
-                orgs: Sequence[str], tag: str = "", lose: bool = False) -> str:
+                scope: d.Scope, tag: str = "", lose: bool = False) -> str:
     """One fighter on the fight page. `tag` is 'WIN' for the winner; corner colours are never shown."""
     tag_html = f'<span class="tag win">{d.esc(tag)}</span>' if tag else ""
     return (f'<div class="corner{" lose" if lose else ""}">{avatar(image, name, "lg")}{tag_html}'
-            f'<div class="fname">{fighter_link(fighter_id, name, orgs)}</div>'
+            f'<div class="fname">{fighter_link(fighter_id, name, scope)}</div>'
             f'<div class="muted">{flag_html(country_code)}{d.esc(country_code, "")}</div></div>')
 
 
@@ -485,19 +495,46 @@ def compare_rows(rows: Sequence[Compare], left_name: Any, right_name: Any, highl
 
 
 def champion_card(reign: Mapping[str, Any], image: Mapping[str, Any] | None, last_fight_html: str,
-                  orgs: Sequence[str], division_href: str) -> str:
-    """A current champion: division, photo, name, reign so far, defences and last fight."""
+                  scope: d.Scope, division_href: str | None = None, note: str = "") -> str:
+    """A current champion: division, photo, name, reign so far and defences (when known) and last fight.
+
+    The photo credit is printed under the photo. `note` is a short muted line (e.g. the board date).
+    """
     interim = str(reign.get("belt")) == "interim"
     division = d.division_label(reign.get("division_slug")).removeprefix("Women's ")
-    days = reign.get("days")
-    days_text = d.DASH if d.missing(days) else f"{int(days):,}"
     div = f'{"Interim · " if interim else ""}{division}'
-    return (f'<div class="ccard{" interim" if interim else ""}"><div class="div">{_a(div, division_href)}</div>'
+    days, defences = reign.get("days"), reign.get("defences")
+    nums = ""
+    if not d.missing(days) or not d.missing(defences):
+        days_text = d.DASH if d.missing(days) else f"{int(days):,}"
+        nums = (f'<div class="nums"><div><b>{days_text}</b><span>days as champ</span></div>'
+                f'<div><b>{d.defences_text(defences)}</b><span>defences</span></div></div>')
+    head = _a(div, division_href) if division_href else d.esc(div)
+    return (f'<div class="ccard{" interim" if interim else ""}"><div class="div">{head}</div>'
             f'{avatar(image, reign.get("fighter_name"), "lg")}'
-            f'<div class="cname">{fighter_link(reign.get("fighter_id"), reign.get("fighter_name"), orgs)}</div>'
-            f'<div class="nums"><div><b>{days_text}</b><span>days as champ</span></div>'
-            f'<div><b>{d.defences_text(reign.get("defences"))}</b><span>defences</span></div></div>'
-            f'<div class="last">{last_fight_html}</div></div>')
+            f'<div class="cname">{flag_html(reign.get("country_code"))}'
+            f'{fighter_link(reign.get("fighter_id"), reign.get("fighter_name"), scope)}</div>{nums}'
+            + (f'<div class="cnote">{d.esc(note)}</div>' if note else "")
+            + f'<div class="last">{last_fight_html}</div></div>')
+
+
+def title_fight_card(row: Mapping[str, Any], image: Mapping[str, Any] | None, scope: d.Scope) -> str:
+    """The latest title fight in a division, led by its winner (for promotions with no published champions)."""
+    h = d.bout_headline(row)
+    division = d.division_label(row.get("division_slug"))
+    if h.connector == "def.":
+        lead = (f'<div class="cname">{fighter_link(h.first_id, h.first_name, scope)}</div>'
+                f'<div class="last">def. {fighter_link(h.second_id, h.second_name, scope)}<br>')
+        pic = avatar(image, h.first_name, "lg")
+    else:
+        lead = (f'<div class="cname">{fighter_link(h.first_id, h.first_name, scope)} <span class="muted">vs</span> '
+                f'{fighter_link(h.second_id, h.second_name, scope)}</div><div class="last">{d.esc(h.note)}<br>')
+        pic = ""
+    detail = " · ".join(x for x in (d.fmt_date(row.get("event_starts_at")),
+                                     d.method_label(row.get("method_normalized"), None, row.get("method"))) if x != d.DASH)
+    kind = "Interim title fight" if str(row.get("title_kind")) == "interim" else "Title fight"
+    return (f'<div class="ccard interim"><div class="div">{d.esc(division)}</div>{pic}{lead}'
+            f'<span class="dim">{_a(detail, d.href("fight", scope, id=int(row["bout_id"])))} · {kind}</span></div></div>')
 
 
 def _year_ticks(start: date, end: date, max_ticks: int = 8) -> list[int]:
@@ -507,7 +544,7 @@ def _year_ticks(start: date, end: date, max_ticks: int = 8) -> list[int]:
     return list(range(first, end.year + 1, step))
 
 
-def reign_timeline(reigns: pd.DataFrame, today: date, orgs: Sequence[str]) -> str:
+def reign_timeline(reigns: pd.DataFrame, today: date, scope: d.Scope) -> str:
     """Lineage of one division on a time axis: an undisputed lane and, if any, a thinner interim lane.
 
     Each reign is a segment linked to the champion, with name, dates and length in its tooltip; names are printed
@@ -529,7 +566,7 @@ def reign_timeline(reigns: pd.DataFrame, today: date, orgs: Sequence[str]) -> st
                f' ({d.fmt_days(r.get("days"))})')
         label = name.split()[-1] if name and width >= 6 else ""
         cur = " cur" if d.missing(r.get("ended_on")) else ""
-        url = d.href("fighter", orgs, id=int(r["fighter_id"])) if not d.missing(r.get("fighter_id")) else "#"
+        url = d.href("fighter", scope, id=int(r["fighter_id"])) if not d.missing(r.get("fighter_id")) else "#"
         return (f'<a class="seg {css}{cur}" href="{d.esc(url)}" target="_self" title="{d.esc(tip)}" '
                 f'style="left:{left:.2f}%;width:{width:.2f}%">{d.esc(label, "")}</a>')
 
@@ -545,7 +582,7 @@ def reign_timeline(reigns: pd.DataFrame, today: date, orgs: Sequence[str]) -> st
     return f'<div class="timeline">{lanes}<div class="ticks">{ticks}</div></div>'
 
 
-def longest_reign_bars(longest: pd.DataFrame, orgs: Sequence[str]) -> str:
+def longest_reign_bars(longest: pd.DataFrame, scope: d.Scope) -> str:
     """Horizontal bars of the longest reigns, scaled to the longest."""
     if longest.empty:
         return ""
@@ -553,27 +590,113 @@ def longest_reign_bars(longest: pd.DataFrame, orgs: Sequence[str]) -> str:
     rows = []
     for _, r in longest.iterrows():
         current = d.missing(r.get("ended_on"))
-        label = (f'{fighter_link(r.get("fighter_id"), r.get("fighter_name"), orgs)} '
+        label = (f'{fighter_link(r.get("fighter_id"), r.get("fighter_name"), scope)} '
                  f'<span class="muted">· {d.esc(d.division_label(r.get("division_slug")))} · '
                  f'{d.defences_text(r.get("defences"))} defences{" · current" if current else ""}</span>')
         rows.append((label, d.fmt_days(r.get("days")), int(r["days"]) / top, "var(--gold)" if current else "#C8932B"))
     return hbars(rows)
 
 
+# ------------------------------------------------------------------------------------------- rankings
+
+
+def movement_html(movement: Any, is_new: Any) -> str:
+    """'NEW', '▲2' or '▼1'; '' when unchanged or unknown."""
+    if d.truthy(is_new):
+        return '<span class="mv new">NEW</span>'
+    if d.missing(movement):
+        return ""
+    m = int(movement)
+    if m > 0:
+        return f'<span class="mv up" title="Up {m}">▲{m}</span>'
+    if m < 0:
+        return f'<span class="mv down" title="Down {-m}">▼{-m}</span>'
+    return ""  # unchanged: nothing, so the arrows stand out
+
+
+def _rank_row(r: Mapping[str, Any], scope: d.Scope) -> str:
+    champ = d.truthy(r.get("is_champion")) or (not d.missing(r.get("rank")) and int(r["rank"]) == 0)
+    rank = "C" if champ else ("" if d.missing(r.get("rank")) else str(int(r["rank"])))
+    return (f'<div class="rk{" champ" if champ else ""}"><span class="no">{rank}</span>'
+            f'{avatar(r if has_credited_photo(r) else None, r.get("fighter_name"), "xs", credit=False)}'
+            f'<span class="who">{flag_html(r.get("country_code"))}{fighter_link(r.get("fighter_id"), r.get("fighter_name"), scope)}</span>'
+            f"{movement_html(r.get('movement'), r.get('is_new'))}</div>")
+
+
+def division_title(slug: Any) -> str:
+    """'mens-pound-for-pound' -> "Men's pound-for-pound", 'pound-for-pound' -> 'Pound-for-pound'."""
+    text = "" if d.missing(slug) else str(slug)
+    if text.endswith("pound-for-pound"):
+        return {"mens-": "Men's pound-for-pound", "womens-": "Women's pound-for-pound"}.get(
+            text.removesuffix("pound-for-pound"), "Pound-for-pound")
+    return d.division_label(text)
+
+
+def is_p4p(slug: Any) -> bool:
+    return not d.missing(slug) and str(slug).endswith("pound-for-pound")
+
+
+def ranking_card(rows: pd.DataFrame, scope: d.Scope, top: int = 5, title: str | None = None) -> str:
+    """One division's board: the champion and the top `top` contenders, with the rest behind 'More'.
+
+    Small photos carry no caption here; the page lists their credits (see `photo_credits`).
+    """
+    rows = rows.sort_values("rank")
+    head = title or division_title(rows["division_slug"].iloc[0])
+    shown = rows.to_dict("records")
+    is_champ = [d.truthy(r.get("is_champion")) or int(r["rank"]) == 0 for r in shown]
+    champs = [r for r, c in zip(shown, is_champ) if c]
+    rest = [r for r, c in zip(shown, is_champ) if not c]
+    first, more = rest[:top], rest[top:]
+    body = "".join(_rank_row(r, scope) for r in champs + first)
+    if more:
+        body += (f'<details class="more-rk"><summary>Ranks {int(more[0]["rank"])} to {int(more[-1]["rank"])}</summary>'
+                 + "".join(_rank_row(r, scope) for r in more) + "</details>")
+    return f'<div class="card rcard"><h4>{d.esc(head)}</h4>{body}</div>'
+
+
+def photo_credits(items: Iterable[tuple[Any, Mapping[str, Any] | None]]) -> str:
+    """One line crediting every small photo shown in a section (name, photographer, licence, source).
+
+    Thumbnails are too small for a caption each, so their CC credits are listed together under the section, in a
+    collapsed line that opens on click (on the same page as the photos).
+    Items without a full credit are skipped (their photos are not shown either). Duplicate names count once.
+    """
+    seen: set[str] = set()
+    parts = []
+    for name, image in items:
+        if not has_credited_photo(image) or str(name) in seen:
+            continue
+        seen.add(str(name))
+        licence_url = _safe_url(image.get("license_url"))
+        lic = (f'<a href="{d.esc(licence_url)}" target="_blank" rel="noopener">{d.esc(image["license"])}</a>'
+               if licence_url else d.esc(image["license"]))
+        source = _safe_url(image.get("source_page"))
+        who = (f'<a href="{d.esc(source)}" target="_blank" rel="noopener">{d.esc(name)}</a>' if source else d.esc(name))
+        parts.append(f"{who}: {d.esc(image['artist'])}, {lic}")
+    if not parts:
+        return ""
+    n = len(parts)
+    return (f'<details class="credits"><summary>Photo credits: {n} Creative Commons photo{"s" if n != 1 else ""} from '
+            f'Wikimedia Commons</summary>{"; ".join(parts)}.</details>')
+
+
 # ------------------------------------------------------------------------------------------- fighter search
 
 
-def fighter_card(f: Mapping[str, Any], orgs: Sequence[str], meta: str | None = None) -> str:
+def fighter_card(f: Mapping[str, Any], scope: d.Scope, meta: str | None = None) -> str:
     """Search result: initials avatar, name, nickname, flag, organisations, bouts and last bout.
 
-    `meta` replaces the organisations and bouts line (plain text, escaped here).
+    `meta` replaces the organisations and bouts line (plain text, escaped here). When the row carries a
+    credited photo (`url`, `artist`, `license`) it is shown; list its credit with `photo_credits`.
     """
     nick = f'<div class="fnick">“{d.esc(f.get("nickname"))}”</div>' if not d.missing(f.get("nickname")) else ""
     org_names = ", ".join(d.org_label(k) for k in str(f.get("orgs") or "").split(",") if k)
     bouts = 0 if d.missing(f.get("bouts")) else int(f["bouts"])
-    meta = meta if meta is not None else " · ".join(x for x in (org_names, f"{bouts} bout{'s' if bouts != 1 else ''}",
+    meta = meta if meta is not None else " · ".join(x for x in (org_names, f"{bouts} fight{'s' if bouts != 1 else ''}",
                                   f"last {d.fmt_date(f.get('last_bout_at'))}" if not d.missing(f.get("last_bout_at")) else "") if x)
-    url = d.href("fighter", orgs, id=int(f["fighter_id"]))
-    return (f'<a class="fcard" href="{d.esc(url)}" target="_self">{avatar(None, f.get("name"), "sm")}'
+    url = d.href("fighter", scope, id=int(f["fighter_id"]))
+    photo = f if has_credited_photo(f) else None  # credited under the results (photo_credits)
+    return (f'<a class="fcard" href="{d.esc(url)}" target="_self">{avatar(photo, f.get("name"), "sm", credit=False)}'
             f'<div><div class="fn">{flag_html(f.get("country_code"))}{d.esc(f.get("name"))}</div>{nick}'
             f'<div class="fmeta">{d.esc(meta)}</div></div></a>')

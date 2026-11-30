@@ -72,6 +72,10 @@ def _key_paths(obj: Any, prefix: str, depth: int, out: set[str]) -> None:
 # fingerprints across 192 fighters, which would drown any real drift signal.
 FINGERPRINT_DEPTH = {"fighter": 1}
 
+# Boards have no numeric id, and bronze keys are BIGINT: champions is a single row, rankings one row per org.
+CHAMPIONS_KEY = 0
+BOARD_KEYS = {"ufc": 1, "pfl": 2, "oktagon": 3, "bkfc": 4, "rizin": 5}
+
 
 def fingerprint(data: Any, depth: int = 2) -> str:
     """Short hash of the key paths in `data` down to `depth` levels (lists are merged)."""
@@ -187,6 +191,19 @@ def parse_envelope(endpoint: str, text: str | None, name_id: int | None = None) 
         if key is None:
             return Parsed(reject="missing_key")
         return Parsed(rows=(row(key, resp, data, None, data.get("slug")),))
+
+    if endpoint == "champions":  # one row: every launch org's current champions
+        if not isinstance(data, list):
+            return Parsed(reject="bad_data")
+        return Parsed(rows=(row(CHAMPIONS_KEY, resp, data),))
+
+    if endpoint == "rankings":  # one row per org's official board; the latest fetch is the current board
+        if not isinstance(data, dict):
+            return Parsed(reject="bad_data")
+        key = BOARD_KEYS.get(str(data.get("org") or "").lower())
+        if key is None:
+            return Parsed(reject="missing_key")
+        return Parsed(rows=(row(key, resp, data, data.get("org")),))
 
     raise ValueError(f"unknown endpoint: {endpoint!r}")
 

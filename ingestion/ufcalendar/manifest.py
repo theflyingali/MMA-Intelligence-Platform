@@ -7,7 +7,11 @@ Shape (keys are string ids):
      "event_odds":   {"<event_id>": {"fetched_at", "etag", "path", "http_status"}},
      "fight_rounds": {"<fight_id>": {"fetched_at", "etag", "path", "http_status", "event_id", "fight_state"}},
      "fighter":      {"<id>": {"fetched_at", "etag", "path", "http_status"}},
+     "board":        {"champions" | "rankings_<org>": {"fetched_at", "etag", "path", "http_status"}},
      "listing":      {"<org>": {"history_complete": bool, "listed_at"}}}
+
+Boards (current champions, official rankings) are whole-board snapshots fetched with `--boards`; older
+manifests without a "board" section gain an empty one on load.
 
 `history_complete` is set once paging has reached the oldest event for an org; until then a
 run never stops paging early, so an interrupted backfill resumes where it left off.
@@ -20,7 +24,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 VERSION = 1
-ENDPOINTS = ("event", "event_odds", "fight_rounds", "fighter")
+ENDPOINTS = ("event", "event_odds", "fight_rounds", "fighter", "board")
 
 
 @dataclass

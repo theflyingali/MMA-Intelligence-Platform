@@ -6,7 +6,7 @@ are deployed from the Mac). The scheduled bronze and silver job lives in `transf
 
 | Script | What it does |
 |---|---|
-| `run_job_once.py {bronze,silver} -- <job args>` | Uploads the layer's code to a temporary workspace folder, runs it once on serverless compute, prints the report, deletes the folder. No persistent job is created. |
+| `run_job_once.py {ingest,bronze,silver} -- <job args>` | Uploads the layer's code to a temporary workspace folder, runs it once on serverless compute, prints the report, deletes the folder. No persistent job is created. |
 | `run_sql.py "<sql>" ...` | Runs statements on the SQL warehouse and prints rows. For checks such as counts and duplicate keys. |
 
 Both read `DATABRICKS_HOST` and `DATABRICKS_TOKEN` (or a profile via `DATABRICKS_CONFIG_PROFILE`).
@@ -23,6 +23,10 @@ python scripts/run_job_once.py silver -- --source-schema=bronze --target-schema=
 python scripts/run_job_once.py silver -- --source-schema=bronze --target-schema=silver --full-refresh=true
 python scripts/run_sql.py "SELECT count(*) FROM mma.silver.bout"
 ```
+
+The `ingest` layer runs the UFCalendar ingestion once (same entry point and dependencies as the scheduled job; it
+uses API quota and takes the run lock), e.g. to fetch the boards without waiting for the schedule:
+`python scripts/run_job_once.py ingest -- --org=ufc,pfl,oktagon,rizin --max-events=10 --boards --budget=100 --rpm=8 --output-dir=/Volumes/mma/raw/landing/ufcalendar --log-dir=/tmp/ufcalendar_logs --secret-scope=mma --dry-run`
 
 Order after new data lands: bronze, then silver. Parameters are documented in `bronze/README.md` and
 `silver/README.md`. Observed cost on the full dataset (2026-11-23): bronze about 13 minutes in two passes,

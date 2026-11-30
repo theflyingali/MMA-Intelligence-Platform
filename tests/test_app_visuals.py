@@ -10,7 +10,7 @@ from app import visuals as v
 IMG = {"url": "https://cdn.example/a.webp", "license": "CC BY 3.0",
        "license_url": "https://creativecommons.org/licenses/by/3.0", "artist": "Новости <ННТ>",
        "source_page": "https://commons.wikimedia.org/wiki/File:A.png"}
-ALL = list(v.d.ORG_KEYS)
+ALL = v.d.ALL
 
 
 def bout(**kw):
@@ -172,11 +172,49 @@ def test_event_grid_groups_by_month_and_escapes():
                    venue_city=None, venue_country=None, is_ppv=False, played_bouts=0)]
     out = v.event_grid_by_month(events, ALL)
     assert out.count('class="month"') == 2 and out.index("November 2026") < out.index("October 2026")
-    assert "UFC &lt;1&gt;" in out and "UFC · PPV" in out and "📍 Doha" in out and "No bouts listed" in out
+    assert "UFC &lt;1&gt;" in out and "UFC · PPV" in out and "📍 Doha" in out and "No fights listed" in out
     assert out.count("<div") == out.count("</div>")
 
 
 def test_fighter_card_meta_override():
     out = v.fighter_card({"fighter_id": 7, "name": "Jon Jones", "country_code": "US", "orgs": "ufc", "bouts": 1}, ALL)
-    assert "UFC · 1 bout" in out and "href=\"?view=fighter&amp;id=7\"" in out
+    assert "UFC · 1 fight" in out and "href=\"?view=fighter&amp;id=7\"" in out
     assert "🏆 Heavyweight" in v.fighter_card({"fighter_id": 7, "name": "Jon Jones"}, ALL, meta="🏆 Heavyweight")
+
+
+def test_photo_check_accepts_pandas_rows():
+    row = pd.Series({**IMG, "fighter_name": "X"})
+    assert v.has_credited_photo(row) and not v.has_credited_photo(None)
+
+
+def test_ranking_card_champion_first_then_top_and_more():
+    rows = pd.DataFrame([dict(division_slug="lightweight", rank=r, is_champion=r == 0, fighter_id=r + 1 if r != 3 else None,
+                              fighter_name=f"F{r}", country_code="BR", movement=1 if r == 1 else None,
+                              is_new=r == 2, url=None, license=None, license_url=None, artist=None, source_page=None)
+                         for r in range(0, 9)])
+    out = v.ranking_card(rows, ALL, top=5)
+    assert out.index(">F0<") < out.index(">F1<") and 'class="rk champ"' in out and ">C<" in out
+    assert "Ranks 6 to 8" in out and out.index("<details") < out.index(">F6<")
+    assert "▲1" in out and ">NEW<" in out and "F3" in out and 'id=4"' not in out  # unmatched name has no link
+    assert out.startswith('<div class="card rcard"><h4>Lightweight</h4>')
+
+
+def test_division_title_and_p4p():
+    assert v.division_title("mens-pound-for-pound") == "Men's pound-for-pound"
+    assert v.division_title("pound-for-pound") == "Pound-for-pound" and v.is_p4p("womens-pound-for-pound")
+    assert v.division_title("womens-flyweight") == "Women's Flyweight" and not v.is_p4p("lightweight")
+
+
+def test_photo_credits_list_each_credited_photo_once():
+    out = v.photo_credits([("A", IMG), ("A", IMG), ("B", {**IMG, "artist": None}), ("C", None)])
+    assert out.count("Новости &lt;ННТ&gt;") == 1 and ">A</a>" in out and "B" not in out.replace("CC BY", "")
+    assert out.startswith('<details class="credits"><summary>Photo credits: 1 Creative Commons photo')
+    assert v.photo_credits([("C", None)]) == ""
+
+
+def test_contender_series_card_is_styled_apart():
+    e = dict(event_id=3, starts_at=pd.Timestamp("2026-10-13"), org_key="dwcs", title_clean="Dana White's Contender Series 96",
+             venue_city="Las Vegas", venue_country=None, is_ppv=False, played_bouts=5, title_bouts=0)
+    out = v.event_card(e, ALL)
+    assert out.startswith('<a class="ecard series"') and "UFC · Contender Series" in out and "tag-series" in out
+    assert 'class="ecard"' in v.event_card({**e, "org_key": "ufc"}, ALL)

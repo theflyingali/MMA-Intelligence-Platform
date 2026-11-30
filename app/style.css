@@ -312,3 +312,34 @@ table.t tr:hover td { background: var(--surface); }
   .cmp-row .sub2 { display: block; margin: 0; }
   .bmeta .more { margin-left: 0; }
 }
+
+/* ------------------------------------------------------------------ scope bar, series, rankings */
+.scope-lab { font-size: .7rem; letter-spacing: .14em; text-transform: uppercase; font-weight: 600; opacity: .6;
+  margin: .55rem 0 .15rem; }
+.scope-note { font-size: .8rem; opacity: .68; margin-top: .2rem; }
+.ecard.series { border-style: dashed; border-left-style: solid; background: transparent; }
+.ecard.series .etitle { font-size: 1.12rem; opacity: .9; }
+.tag-series { display: inline-block; margin-left: .3rem; padding: 0 6px; border-radius: 4px; font-size: .6rem;
+  letter-spacing: .08em; border: 1px dashed currentColor; vertical-align: 1px; }
+.av-xs { width: 28px; height: 28px; } .av-xs .ini { font-size: .72rem; }
+.rcard { padding: .85rem .9rem .6rem; }
+.rk { display: flex; align-items: center; gap: .55rem; padding: .3rem 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
+.rk:last-child { border-bottom: 0; }
+.rk .no { width: 1.4rem; text-align: center; font-family: var(--cond); font-weight: 700; font-size: 1.05rem; opacity: .75; flex: none; }
+.rk .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk.champ { background: var(--gold-soft); margin: 0 -.5rem; padding: .4rem .5rem; border-radius: 8px; border-bottom: 0; }
+.rk.champ .no { color: var(--gold); opacity: 1; }
+.rk.champ .who { font-weight: 600; }
+.mv { font-size: .7rem; font-weight: 700; flex: none; }
+.mv.up { color: var(--win); } .mv.down { color: var(--loss); } .mv.same { opacity: .4; }
+.mv.new { color: var(--gold); border: 1px solid var(--gold-line); border-radius: 4px; padding: 0 4px; font-size: .6rem; }
+details.more-rk summary { cursor: pointer; font-size: .78rem; opacity: .7; padding: .4rem 0 .2rem; list-style: none; }
+details.more-rk summary::-webkit-details-marker { display: none; }
+details.more-rk summary::before { content: "▸ "; } details.more-rk[open] summary::before { content: "▾ "; }
+.credits { font-size: .68rem; opacity: .6; margin: .7rem 0 0; line-height: 1.5; }
+.credits summary { cursor: pointer; }
+.credits a { color: inherit !important; text-decoration: underline !important; }
+.ccard .cnote { font-size: .7rem; opacity: .6; }
+.org-head { display: flex; align-items: baseline; gap: .7rem; margin: 1.6rem 0 .6rem; }
+.org-head .o { font-family: var(--cond); font-weight: 800; font-size: 1.35rem; letter-spacing: .06em; color: var(--org); }
+.org-head a { font-size: .82rem; }

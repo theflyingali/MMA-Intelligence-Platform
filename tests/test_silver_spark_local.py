@@ -55,12 +55,26 @@ def landing(tmp_path_factory) -> Path:
     for i in (1, 2, 5, 6, 7, 8, 9, 10):
         over = {"dob": None, "height_inches": None} if i == 2 else {"images": IMAGES} if i == 1 else {}
         put(root, f"fighter/{D1}/{i}.json", fighter(i, **over))
+    put(root, f"champions/{D1}/all.json", {"data": [
+        {"org": "ufc", "division": "lightweight", "snapshot_date": "2026-10-28", "rank": 0, "is_champion": True,
+         "fighter_id": 1, "fighter_slug": "f1", "name": "Fighter 1", "nationality": "Brazil", "country_code": "BR"},
+        {"org": "bkfc", "division": "cruiserweight", "snapshot_date": "2026-10-28", "rank": 0, "is_champion": True,
+         "fighter_id": 77, "fighter_slug": "b", "name": "Bare Knuckle", "nationality": None, "country_code": None}],
+        "meta": {}})
+    entry = lambda rank, fid, name, mv=None, new=False: {  # noqa: E731
+        "rank": rank, "is_champion": rank == 0, "fighter_id": fid, "fighter_slug": None, "name": name,
+        "nationality": None, "country_code": "US", "movement": mv, "is_new": new}
+    put(root, f"rankings/{D1}/ufc.json", {"data": {"org": "ufc", "board": "official", "snapshot_date": "2026-10-28",
+        "divisions": [{"division": "lightweight", "entries": [entry(0, 1, "Fighter 1"), entry(1, 5, "Fighter 5", 2),
+                                                               entry(2, None, "Not Matched", None, True)]},
+                      {"division": "mens-pound-for-pound", "entries": [entry(1, 1, "Fighter 1", 0)]}]},
+        "meta": {"previous_snapshot_date": "2026-10-21", "next_snapshot_date": None}})
     return root
 
 
 def bronze(spark, root: Path) -> None:
     assert bronze_main(["--catalog", CAT, "--schema", BRZ, "--landing-root", str(root), "--quiet-minutes", "0",
-                        "--endpoints", "event,event_odds,fight_rounds,fighter"], spark=spark) == 0
+                        "--endpoints", "event,event_odds,fight_rounds,fighter,champions,rankings"], spark=spark) == 0
 
 
 def silver(spark, capsys, *extra: str) -> dict:
@@ -81,7 +95,18 @@ def test_bronze_to_silver_incremental_refetch_and_full_refresh(spark, landing, c
     counts = first["data_quality"]["row_counts"]
     assert counts == {"event": 3, "bout": 5, "fighter_bout": 8, "round_stats": 12, "odds": 4, "fighter": 8,
                       "fighter_record": 24, "fighter_image": 2,
-                      "title_reign": 1}
+                      "title_reign": 1, "champion": 1, "ranking": 4}
+
+    # Boards: BKFC dropped, champion flag and movement kept, an unmatched ranked fighter is reported.
+    champ = rows(spark, "champion")
+    assert [(r["org"], r["division_slug"], r["fighter_id"], str(r["snapshot_date"])) for r in champ] == [
+        ("ufc", "lightweight", 1, "2026-10-28")]
+    rk = rows(spark, "ranking", order="division_slug, rank")
+    assert [(r["division_slug"], r["rank"], r["fighter_id"], r["is_champion"], r["movement"], r["is_new"]) for r in rk] == [
+        ("lightweight", 0, 1, True, None, False), ("lightweight", 1, 5, False, 2, False),
+        ("lightweight", 2, None, False, None, True), ("mens-pound-for-pound", 1, 1, False, 0, False)]
+    assert first["data_quality"]["checks"]["ranked_without_fighter_row"] == 1
+    assert first["data_quality"]["checks"]["champions_without_fighter_row"] == 0
 
     # Events: sponsor stripped but kept, contender flag from the slug, official only for non-DWCS UFC.
     ev = {r["event_id"]: r for r in rows(spark, "event")}

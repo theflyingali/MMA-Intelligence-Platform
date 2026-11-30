@@ -33,7 +33,12 @@ TABLES: dict[str, tuple[tuple[str, ...], str | None, str | None]] = {
     "fighter_image": (("fighter_id", "position"), "fighter_id", "_chg_fighters"),
     # Rebuilt in full from silver bouts on every run (see title_reign_rows), never merged.
     "title_reign": (("reign_id",), None, None),
+    # Rebuilt in full from the bronze boards on every run (see board_rows); keys listed for checks and tests.
+    "champion": (("org", "division_slug", "fighter_name"), None, None),
+    "ranking": (("org", "division_slug", "rank", "fighter_name"), None, None),
 }
+# Organisations kept from the boards (UFCalendar also covers BKFC, which this project does not ingest).
+BOARD_ORGS = ("ufc", "pfl", "oktagon", "rizin")
 # Bronze table behind each "changed" set, and the silver table + column that records what was built.
 SOURCES = {
     "events": ("ufcal_event", "event", "event_id"),
@@ -348,6 +353,44 @@ def title_reign_rows(spark: Any, catalog: str, tgt: str, title_events: str = "de
     return spark.createDataFrame(out, TITLE_REIGN_SCHEMA)
 
 
+def board_rows(spark: Any, catalog: str, src: str) -> dict[str, Any]:
+    """Current champions and official rankings, from the latest bronze board rows (a few hundred rows).
+
+    Bronze keeps one row per board (latest fetch wins), so silver holds the current boards only; earlier
+    snapshots stay in the landing files. Returns {} when the bronze board tables do not exist yet.
+    """
+    from pyspark.sql import functions as F
+
+    champ_t, rank_t = tname(catalog, src, "ufcal_champions"), tname(catalog, src, "ufcal_rankings")
+    if not (spark.catalog.tableExists(champ_t) and spark.catalog.tableExists(rank_t)):
+        return {}
+
+    def parsed(table: str, ddl: str) -> Any:
+        return spark.table(table).select(F.col("fetched_at"), F.col("ingested_at").alias("_bronze_ingested_at"),
+                                         F.from_json(F.col("payload"), ddl).alias("p"))
+
+    c = parsed(champ_t, schemas.CHAMPIONS).select("fetched_at", "_bronze_ingested_at", F.explode("p.data").alias("c"))
+    champions = c.where(F.lower(F.col("c.org")).isin(*BOARD_ORGS)).select(
+        F.lower(F.col("c.org")).alias("org"), F.col("c.division").alias("division_slug"),
+        F.to_date(F.col("c.snapshot_date")).alias("snapshot_date"), F.col("c.fighter_id").alias("fighter_id"),
+        F.col("c.name").alias("fighter_name"), F.col("c.fighter_slug").alias("fighter_slug"),
+        F.col("c.country_code").alias("country_code"), "fetched_at", "_bronze_ingested_at")
+
+    r = parsed(rank_t, schemas.RANKINGS)
+    divisions = r.select("fetched_at", "_bronze_ingested_at", F.col("p.data.org").alias("org"),
+                         F.col("p.data.board").alias("board"), F.col("p.data.snapshot_date").alias("snapshot_date"),
+                         F.explode("p.data.divisions").alias("d"))
+    entries = divisions.select("*", F.explode("d.entries").alias("e"))
+    rankings = entries.where(F.lower(F.col("org")).isin(*BOARD_ORGS)).select(
+        F.lower(F.col("org")).alias("org"), F.col("board"), F.to_date(F.col("snapshot_date")).alias("snapshot_date"),
+        F.col("d.division").alias("division_slug"), F.col("e.rank").alias("rank"),
+        F.coalesce(F.col("e.is_champion"), F.lit(False)).alias("is_champion"), F.col("e.fighter_id").alias("fighter_id"),
+        F.col("e.name").alias("fighter_name"), F.col("e.fighter_slug").alias("fighter_slug"),
+        F.col("e.country_code").alias("country_code"), F.col("e.movement").alias("movement"),
+        F.coalesce(F.col("e.is_new"), F.lit(False)).alias("is_new"), "fetched_at", "_bronze_ingested_at")
+    return {"champion": champions, "ranking": rankings}
+
+
 def rebuild_table(spark: Any, catalog: str, tgt: str, table: str, df: Any) -> dict[str, int]:
     """Replace a small derived table's contents in one write."""
     target = tname(catalog, tgt, table)
@@ -454,6 +497,8 @@ def run_build(spark: Any, catalog: str, src: str, tgt: str, full_refresh: bool, 
     merged["event"] = merge_table(spark, catalog, tgt, "event", event_rows(ev))
     merged["title_reign"] = rebuild_table(spark, catalog, tgt, "title_reign",
                                           title_reign_rows(spark, catalog, tgt, title_events))
+    for table, df in board_rows(spark, catalog, src).items():
+        merged[table] = rebuild_table(spark, catalog, tgt, table, df)
     report["merged"] = merged
     return report
 
@@ -467,7 +512,7 @@ def dq_report(spark: Any, catalog: str, tgt: str) -> dict[str, Any]:
         return int(spark.sql(sql).collect()[0][0])
 
     played = "('a_win','b_win','draw','no_contest')"
-    counts = {k: one(f"SELECT count(*) FROM {v}") for k, v in t.items()}
+    counts = {k: one(f"SELECT count(*) FROM {v}") for k, v in t.items() if spark.catalog.tableExists(v)}
     checks = {
         "events_without_bouts": one(f"SELECT count(*) FROM {t['event']} e WHERE NOT EXISTS "
                                     f"(SELECT 1 FROM {t['bout']} b WHERE b.event_id = e.event_id)"),
@@ -487,6 +532,9 @@ def dq_report(spark: Any, catalog: str, tgt: str) -> dict[str, Any]:
         "fighters_with_image": one(f"SELECT count(DISTINCT fighter_id) FROM {t['fighter_image']}"),
         "title_reigns_unrecorded_end": one(f"SELECT count(*) FROM {t['title_reign']} WHERE end_reason = 'unrecorded'"),
         "title_bouts_by_kind": None,
+        # Ranked fighters and champions the app cannot link to a profile (null id, or not in silver fighter).
+        "ranked_without_fighter_row": None,
+        "champions_without_fighter_row": None,
         "images_without_credit": one(
             f"SELECT count(*) FROM {t['fighter_image']} WHERE artist IS NULL OR license IS NULL"),
     }
@@ -508,6 +556,10 @@ def dq_report(spark: Any, catalog: str, tgt: str) -> dict[str, Any]:
         f"SELECT count(*) FROM (SELECT org, year(event_starts_at) y FROM {t['bout']} "
         "WHERE corner_reliable AND outcome IN ('a_win','b_win') GROUP BY 1, 2 "
         "HAVING count(*) >= 30 AND avg(CASE WHEN outcome = 'a_win' THEN 1.0 ELSE 0.0 END) > 0.8)")
+    for table, check in (("ranking", "ranked_without_fighter_row"), ("champion", "champions_without_fighter_row")):
+        if table in counts:
+            checks[check] = one(f"SELECT count(*) FROM {t[table]} x WHERE x.fighter_id IS NULL OR NOT EXISTS "
+                                f"(SELECT 1 FROM {t['fighter']} f WHERE f.fighter_id = x.fighter_id)")
     checks["title_bouts_by_kind"] = {r[0]: int(r[1]) for r in spark.sql(
         f"SELECT coalesce(title_kind, 'none'), count(*) FROM {t['bout']} WHERE is_title GROUP BY 1").collect()}
     return {"row_counts": counts, "checks": checks, "a_win_share_by_corner_reliable": a_share, "titles": titles}

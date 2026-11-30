@@ -36,6 +36,7 @@ class Settings:
     secret_key: str = "ufcal_key"
     break_lock: bool = False
     min_plan_quota: int = 0
+    boards: bool = False  # also fetch current champions and official rankings (scheduled incremental job)
 
     @property
     def page_limit(self) -> int:
@@ -87,6 +88,9 @@ def parse_args(argv: list[str] | None = None) -> Settings:
     p.add_argument("--min-plan-quota", type=int, default=0,
                    help="Stop after the first response if the plan's monthly quota is below this "
                         "(e.g. 30000 so a backfill never runs on the free key)")
+    p.add_argument("--boards", action="store_true",
+                   help="Also fetch current champions and the official rankings of the given orgs that have one "
+                        "(at most once a day; about 4 requests)")
     p.add_argument("--break-lock", action="store_true", help="Ignore a lock left by another run (use with care)")
     a = p.parse_args(argv)
     if a.discover and not a.dry_run:
@@ -117,4 +121,5 @@ def parse_args(argv: list[str] | None = None) -> Settings:
         secret_key=a.secret_key,
         break_lock=a.break_lock,
         min_plan_quota=a.min_plan_quota,
+        boards=a.boards,
     )

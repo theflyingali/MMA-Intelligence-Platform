@@ -21,7 +21,8 @@ def test_unknown_layer_is_rejected():
         run_job_once.parse_args(["gold"])
 
 
-@pytest.mark.parametrize("layer,entry", [("bronze", "run_bronze.py"), ("silver", "run_silver.py")])
+@pytest.mark.parametrize("layer,entry", [("bronze", "run_bronze.py"), ("silver", "run_silver.py"),
+                                         ("ingest", "jobs/run_ufcalendar.py")])
 def test_layer_entry_points_exist_in_the_upload(layer, entry):
     names = [rel for rel, _ in run_job_once.python_files(run_job_once.LAYERS[layer])]
     assert entry in names
@@ -46,3 +47,9 @@ def test_ddl_results_without_rows_do_not_crash():
 def test_silver_upload_includes_the_curated_title_data():
     names = [rel for rel, _ in run_job_once.python_files(run_job_once.LAYERS["silver"])]
     assert "ufcal_silver/data/ufc_title_events.csv" in names and "ufcal_silver/data/ufc_title_bout_overrides.csv" in names
+
+
+def test_ingest_upload_keeps_the_repo_layout_the_entry_point_expects():
+    names = [rel for rel, _ in run_job_once.python_files(run_job_once.LAYERS["ingest"])]
+    assert "ingestion/ufcalendar/runner.py" in names and "jobs/run_ufcalendar.py" in names
+    assert not any(n.startswith(("app/", "tests/", "bronze/")) for n in names)

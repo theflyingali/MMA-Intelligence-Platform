@@ -20,7 +20,13 @@ Per organisation:
 4. `GET /fights/{id}/rounds` per fight: fight totals plus round-by-round stats (so `/stats` is not needed)
 5. `GET /fighters/{slug}` per unique fighter
 
-Not now: scorecards, rankings, predictions.
+Boards (with `--boards`, set on the scheduled incremental job since 2026-11-30), at most once a day:
+6. `GET /champions`: current champions of every launch org (1 call). In practice the source fills it for UFC and
+   OKTAGON only (plus BKFC, which is dropped in silver); PFL and RIZIN have no champion rows.
+7. `GET /rankings/{org}` for UFC, PFL and OKTAGON: the current official board (RIZIN has none).
+About 4 requests per run, around 40 a month. The stored ETag is sent; a 304 writes no file.
+
+Not now: scorecards, predictions, rankings history (the API's `?date=` time machine).
 
 ## Landing layout
 One JSON file per API response in the Unity Catalog volume:
@@ -29,7 +35,8 @@ One JSON file per API response in the Unity Catalog volume:
 /Volumes/mma/raw/landing/ufcalendar/{endpoint}/ingest_date=YYYY-MM-DD/{id}.json
 ```
 
-`{endpoint}` is one of `events_list`, `event`, `event_odds`, `fight_rounds`, `fighter`. Each file wraps the response:
+`{endpoint}` is one of `events_list`, `event`, `event_odds`, `fight_rounds`, `fighter`, `champions` (file
+`all.json`) or `rankings` (file `{org}.json`). Each file wraps the response:
 
 ```json
 {

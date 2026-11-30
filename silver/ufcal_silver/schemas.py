@@ -58,3 +58,12 @@ FIGHTER = (
     "images:array<struct<url:string,width:int,height:int,license:string,license_url:string,artist:string,"
     "source_page:string>>>>"
 )
+
+# Boards: current champions (a list) and one org's official rankings board (divisions of entries).
+CHAMPION_ROW = ("struct<org:string,division:string,snapshot_date:string,`rank`:int,is_champion:boolean,"
+                "fighter_id:bigint,fighter_slug:string,name:string,nationality:string,country_code:string>")
+CHAMPIONS = f"struct<data:array<{CHAMPION_ROW}>>"
+RANKING_ENTRY = ("struct<`rank`:int,is_champion:boolean,fighter_id:bigint,fighter_slug:string,name:string,"
+                 "nationality:string,country_code:string,movement:int,is_new:boolean>")
+RANKINGS = ("struct<data:struct<org:string,board:string,snapshot_date:string,"
+            f"divisions:array<struct<division:string,entries:array<{RANKING_ENTRY}>>>>>")

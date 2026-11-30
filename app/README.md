@@ -1,14 +1,14 @@
 # Phase 1 dashboard (Streamlit)
 
-Fighter search and profiles, an event browser with full results, fight stats, UFC champions and title history,
-and an organisation filter. Visual first: event and fight cards, a fighter hero with record bar and recent form,
+Fighter search and profiles, official rankings, an event browser with full results, fight stats, champions and
+UFC title history, organised one organisation at a time (or all). Visual first: event and fight cards, a fighter hero with record bar and recent form,
 method and percentile bars, a tale of the tape with mirrored stat bars, and a reign timeline per division.
 Reads only `mma.silver` through the Databricks SQL Statement Execution API, hosted outside Databricks
 (Streamlit Community Cloud) so viewers need no workspace account. Data by [UFCalendar](https://www.ufcalendar.com).
 
 | File | What it does |
 |---|---|
-| `streamlit_app.py` | Pages and layout. Navigation is in the URL (`?view=fighter&id=397&orgs=ufc,pfl`) |
+| `streamlit_app.py` | Pages and layout. Navigation is in the URL (`?view=fighters&org=pfl`, `?view=fighter&id=397`) |
 | `db.py` | Read-only SQL client: OAuth M2M or a dev token, named parameters, row and time caps, safe errors |
 | `queries.py` | All SQL. Each query is a key lookup or a capped scan of a small table |
 | `display.py` | Pure display rules (corners, results, nulls, escaping, search); tested in `tests/test_app_display.py` |
@@ -21,11 +21,21 @@ Reads only `mma.silver` through the Databricks SQL Statement Execution API, host
   only for undecided bouts where `corner_reliable` is true, with a note that corner A is not a performance stat.
 - **Photos:** only UFCalendar's Wikimedia Commons / CC photos, each shown with its photographer, licence and
   source link (a licence requirement); a photo without that credit is not shown, and fighters without one get
-  their initials. The photo is drawn over the initials, so a photo that fails to load shows the initials. Never photos from ESPN, Tapology, UFC or other sites (copyrighted).
+  their initials. The photo is drawn over the initials, so a photo that fails to load shows the initials. Large
+  photos carry their credit underneath; small thumbnails in lists (rankings, search results) are credited together
+  in a "Photo credits" line at the end of that list, which opens on click. Never photos from ESPN, Tapology, UFC or
+  other sites (copyrighted).
+- **Organisations:** Events, Fighters and Champions show one organisation at a time, or all (`?org=ufc`). Contender
+  Series is not an organisation: it is part of the UFC view, its events have outlined cards, and a switch hides it
+  (`&dwcs=0`). Fighter, fight and event pages are not filtered (fighters move between promotions). Old links with
+  `?orgs=` still resolve.
+- **Rankings and champions:** rankings are the official boards (UFC, PFL, OKTAGON; RIZIN has none). Current
+  champions come from `title_reign` for the UFC and from the official board (`champion`) for OKTAGON. The source
+  publishes no current PFL or RIZIN champions, so their Champions view shows the latest title fight in each
+  division, labelled as such, never as "champion".
 - **UFCalendar terms:** "Data by UFCalendar" on every page; tables are static HTML, so there is no CSV
   download; no bulk export; bronze and raw payloads are never read.
-- **Data caveats:** cancelled events and bouts are hidden; Contender Series is its own organisation in the
-  filter; nulls show as a dash or "Unknown"; the one bout with outcome `unknown` shows as "Result unknown".
+- **Data caveats:** cancelled events and bouts are hidden; nulls show as a dash or "Unknown"; the one bout with outcome `unknown` shows as "Result unknown".
 - **Titles:** title bouts are labelled from `title_kind` (title fight, interim, superfight, tournament final),
   never `is_title`. The Champions page (`?view=champions&division=middleweight`) and the profile badge and
   title history read `title_reign`, which is UFC only; with the UFC deselected the page says so. Current champions
@@ -39,7 +49,9 @@ Reads only `mma.silver` through the Databricks SQL Statement Execution API, host
 - **Warehouse load:** every result is cached for 6 hours. Shared frames (fighter list, about 5,300 rows; event
   list, about 1,260; title reigns, about 170; champions' last fights and photos; the career-average distribution,
   one row; freshness) load once per cache period for all viewers and are filtered in the session, so typing never
-  queries. Page-specific lookups are small key lookups: at most 4 for a fighter, 3 for a fight, 1 for an event.
+  queries. Page-specific lookups are small key lookups: at most 4 for a fighter, 3 for a fight, 1 for an event, 1 per
+  organisation for recent title fights. Rankings (about 400 rows) and board champions (about 20) are shared frames
+  too, loaded best effort: if they fail, that section is left out and the page still works.
   Queries are capped by `LIMIT` and cancelled after 90 s.
 - **Career-average bars** show where a fighter ranks among fighters with at least 5 bouts of stats
   (`STAT_PERCENTILES`, 99 quantiles per stat); below 5 bouts the value is shown without a bar.

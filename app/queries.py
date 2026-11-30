@@ -5,26 +5,44 @@ Corner columns (`fighter_a_*`, `fighter_b_*`, `corner_reliable`) are selected on
 opponent and to decide whether corner order may be shown; see `display.py`.
 """
 
-# One row per fighter with the organisations they fought in ('dwcs' kept apart from 'ufc').
-# About 5,300 rows, loaded once per cache period so search never queries per keystroke.
-FIGHTER_INDEX = """
+# First credited photo per fighter (artist and licence must be shown with it, CC terms), joined by the lists below.
+_FIRST_IMAGE = """(SELECT fighter_id, url, license, license_url, artist, source_page,
+                 row_number() OVER (PARTITION BY fighter_id ORDER BY position) AS rn
+          FROM fighter_image WHERE artist IS NOT NULL AND license IS NOT NULL)"""
+
+# One row per fighter with the organisations they fought in ('dwcs' kept apart from 'ufc') and their first
+# credited photo. About 5,300 rows (about 770 with a photo), loaded once per cache period so search never
+# queries per keystroke.
+FIGHTER_INDEX = f"""
 SELECT f.fighter_id, f.name, f.nickname, f.country_code,
        array_join(array_sort(collect_set(CASE WHEN fb.is_contender_series THEN 'dwcs' ELSE fb.org END)), ',') AS orgs,
        count(fb.bout_id) AS bouts,
-       max(fb.event_starts_at) AS last_bout_at
+       max(fb.event_starts_at) AS last_bout_at,
+       first(i.url) AS url, first(i.license) AS license, first(i.license_url) AS license_url,
+       first(i.artist) AS artist, first(i.source_page) AS source_page
 FROM fighter f
 LEFT JOIN fighter_bout fb ON fb.fighter_id = f.fighter_id
+LEFT JOIN {_FIRST_IMAGE} i ON i.fighter_id = f.fighter_id AND i.rn = 1
 GROUP BY f.fighter_id, f.name, f.nickname, f.country_code
 LIMIT 20000
 """
 
-# Events, without those the source marks completed but whose title says cancelled or postponed.
+# Events, without those the source marks completed but whose title says cancelled or postponed, with per-event
+# counts for the year summary (fights, finishes among decided fights, title fights).
 EVENTS = """
 SELECT e.event_id, e.org, e.title_clean, e.starts_at, e.venue_name, e.venue_city, e.venue_country,
-       e.is_contender_series, e.is_official_ufc, e.is_ppv, coalesce(b.played, 0) AS played_bouts
+       e.is_contender_series, e.is_official_ufc, e.is_ppv, coalesce(b.played, 0) AS played_bouts,
+       coalesce(b.decided, 0) AS decided_bouts, coalesce(b.finishes, 0) AS finishes,
+       coalesce(b.title_bouts, 0) AS title_bouts
 FROM event e
-LEFT JOIN (SELECT event_id, count(*) AS played FROM bout WHERE outcome <> 'cancelled' GROUP BY event_id) b
-  ON b.event_id = e.event_id
+LEFT JOIN (
+  SELECT event_id, count(*) AS played,
+         sum(CASE WHEN outcome IN ('a_win', 'b_win') THEN 1 ELSE 0 END) AS decided,
+         sum(CASE WHEN outcome IN ('a_win', 'b_win')
+                   AND method_normalized IN ('ko_tko', 'submission', 'technical_submission') THEN 1 ELSE 0 END) AS finishes,
+         sum(CASE WHEN title_kind IN ('undisputed', 'interim') THEN 1 ELSE 0 END) AS title_bouts
+  FROM bout WHERE outcome <> 'cancelled' GROUP BY event_id
+) b ON b.event_id = e.event_id
 WHERE NOT coalesce(e.title_says_cancelled, false)
 ORDER BY e.starts_at DESC
 LIMIT 5000
@@ -123,30 +141,18 @@ ORDER BY division_slug, belt, won_on
 LIMIT 2000
 """
 
-# The latest played bout of each current champion (any organisation), for the "Last fight" column on the
-# Champions page. One row per current reign holder: about a dozen rows.
+# The latest played bout of each current champion (UFC reigns and the official champions board, any organisation
+# for the bout), for the champion cards. One row per champion: about 20 rows.
 CHAMPION_LAST_FIGHTS = """
 SELECT champion_id, bout_id, event_starts_at, outcome, fighter_a_id, fighter_a_name, fighter_b_id, fighter_b_name,
        winner_fighter_id, method, method_normalized, finish_detail, title_kind
 FROM (
   SELECT c.fighter_id AS champion_id, b.*,
          row_number() OVER (PARTITION BY c.fighter_id ORDER BY b.event_starts_at DESC, b.ordering DESC) AS rn
-  FROM (SELECT DISTINCT fighter_id FROM title_reign WHERE ended_on IS NULL) c
+  FROM (SELECT fighter_id FROM title_reign WHERE ended_on IS NULL
+        UNION SELECT fighter_id FROM champion WHERE fighter_id IS NOT NULL) c
   JOIN bout b ON c.fighter_id IN (b.fighter_a_id, b.fighter_b_id)
   WHERE b.outcome <> 'cancelled'
-) t
-WHERE rn = 1
-LIMIT 100
-"""
-
-# Fighter photos (first credited image each) for the current champions' cards. About a dozen rows.
-CHAMPION_IMAGES = """
-SELECT fighter_id, url, license, license_url, artist, source_page
-FROM (
-  SELECT i.*, row_number() OVER (PARTITION BY i.fighter_id ORDER BY i.position) AS rn
-  FROM fighter_image i
-  WHERE i.fighter_id IN (SELECT DISTINCT fighter_id FROM title_reign WHERE ended_on IS NULL)
-    AND i.artist IS NOT NULL AND i.license IS NOT NULL
 ) t
 WHERE rn = 1
 LIMIT 100
@@ -177,3 +183,39 @@ STAT_PERCENTILES = (
                 for c in ("slpm", "str_acc", "sapm", "str_def", "td_avg", "td_acc", "td_def", "sub_avg"))
     + f" FROM fighter WHERE stats_bouts >= {STAT_PERCENTILE_MIN_BOUTS}"
 )
+
+
+# Official rankings (UFC, PFL, OKTAGON; RIZIN has none), current board only, with each ranked fighter's first
+# credited photo. About 400 rows, loaded once per cache period.
+RANKINGS = f"""
+SELECT r.org, r.snapshot_date, r.division_slug, r.rank, r.is_champion, r.fighter_id, r.fighter_name, r.country_code,
+       r.movement, r.is_new, i.url, i.license, i.license_url, i.artist, i.source_page
+FROM ranking r
+LEFT JOIN {_FIRST_IMAGE} i ON i.fighter_id = r.fighter_id AND i.rn = 1
+ORDER BY r.org, r.division_slug, r.rank
+LIMIT 3000
+"""
+
+# Current champions from the official boards. The source publishes them for UFC and OKTAGON only (checked
+# 2026-11-30); PFL boards have no champion row and RIZIN has no board. The UFC page uses title_reign instead.
+BOARD_CHAMPIONS = """
+SELECT org, division_slug, snapshot_date, fighter_id, fighter_name, country_code
+FROM champion
+ORDER BY org, division_slug
+LIMIT 200
+"""
+
+# The latest undisputed and interim title fights of one organisation (Contender Series excluded): the honest
+# view for promotions whose current champions the source does not publish.
+RECENT_TITLE_FIGHTS = """
+SELECT b.bout_id, b.event_id, e.title_clean AS event_title, b.org, b.is_contender_series, b.event_starts_at,
+       b.weight_class, b.division_slug, b.title_kind, b.outcome, b.fighter_a_id, b.fighter_a_name, b.fighter_b_id,
+       b.fighter_b_name, b.winner_fighter_id, b.method, b.method_normalized, b.finish_detail, b.end_round,
+       b.end_time, b.corner_reliable, true AS has_round_stats
+FROM bout b
+JOIN event e ON e.event_id = b.event_id
+WHERE b.org = :org AND NOT coalesce(b.is_contender_series, false) AND b.outcome <> 'cancelled'
+  AND b.title_kind IN ('undisputed', 'interim')
+ORDER BY b.event_starts_at DESC, b.ordering
+LIMIT 40
+"""
