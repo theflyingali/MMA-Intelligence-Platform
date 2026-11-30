@@ -7,3 +7,20 @@ gatherUsageStats = false
 
 [server]
 headless = true
+
+# Dark "fight night" theme. Gold is the accent (champions, winners); results use green and red; corner colours
+# (red and blue) are never used for fighters. Custom components in app/style.css use translucent surfaces so they
+# still read if a viewer switches to the light theme.
+[theme]
+base = "dark"
+primaryColor = "#E9B949"
+backgroundColor = "#0B0D12"
+secondaryBackgroundColor = "#161A22"
+textColor = "#E7E9EE"
+linkColor = "#F0C75E"
+linkUnderline = false
+borderColor = "#262C38"
+baseRadius = "10px"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "Barlow Condensed:https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&display=swap"
+headingFontWeights = [800, 700, 700, 600, 600, 600]

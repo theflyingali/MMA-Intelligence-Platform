@@ -1,7 +1,8 @@
 # Phase 1 dashboard (Streamlit)
 
 Fighter search and profiles, an event browser with full results, fight stats, UFC champions and title history,
-and an organisation filter.
+and an organisation filter. Visual first: event and fight cards, a fighter hero with record bar and recent form,
+method and percentile bars, a tale of the tape with mirrored stat bars, and a reign timeline per division.
 Reads only `mma.silver` through the Databricks SQL Statement Execution API, hosted outside Databricks
 (Streamlit Community Cloud) so viewers need no workspace account. Data by [UFCalendar](https://www.ufcalendar.com).
 
@@ -11,13 +12,16 @@ Reads only `mma.silver` through the Databricks SQL Statement Execution API, host
 | `db.py` | Read-only SQL client: OAuth M2M or a dev token, named parameters, row and time caps, safe errors |
 | `queries.py` | All SQL. Each query is a key lookup or a capped scan of a small table |
 | `display.py` | Pure display rules (corners, results, nulls, escaping, search); tested in `tests/test_app_display.py` |
+| `visuals.py` | Pure HTML components (event and bout cards, fighter hero, bars, meters, reign timeline); tested in `tests/test_app_visuals.py` |
+| `style.css` | All styles; the theme (dark, gold accent, fonts) is in `.streamlit/config.toml` |
 
 ## Rules the app enforces
-- **Corners:** winners are listed first everywhere; corner colours are never shown. Corner order is shown
+- **Corners:** winners are listed first everywhere; corner colours are never shown. Visuals colour the winner's
+  side gold and the other side slate, never red or blue. Corner order is shown
   only for undecided bouts where `corner_reliable` is true, with a note that corner A is not a performance stat.
 - **Photos:** only UFCalendar's Wikimedia Commons / CC photos, each shown with its photographer, licence and
   source link (a licence requirement); a photo without that credit is not shown, and fighters without one get
-  their initials. Never photos from ESPN, Tapology, UFC or other sites (copyrighted).
+  their initials. The photo is drawn over the initials, so a photo that fails to load shows the initials. Never photos from ESPN, Tapology, UFC or other sites (copyrighted).
 - **UFCalendar terms:** "Data by UFCalendar" on every page; tables are static HTML, so there is no CSV
   download; no bulk export; bronze and raw payloads are never read.
 - **Data caveats:** cancelled events and bouts are hidden; Contender Series is its own organisation in the
@@ -25,14 +29,20 @@ Reads only `mma.silver` through the Databricks SQL Statement Execution API, host
 - **Titles:** title bouts are labelled from `title_kind` (title fight, interim, superfight, tournament final),
   never `is_title`. The Champions page (`?view=champions&division=middleweight`) and the profile badge and
   title history read `title_reign`, which is UFC only; with the UFC deselected the page says so. Current champions
-  are split into men's and women's tables, sorted with a column dropdown and an order toggle (in place, kept in
-  the URL as `&sort=days&dir=desc`; widgets rather than header links, so there is no page reload). Each current
-  champion's last fight (any organisation) comes from one small query (`CHAMPION_LAST_FIGHTS`, about a dozen rows).
-- **Redeploys:** the entry script reloads `display` and `queries` on every run, because Streamlit keeps imported
-  modules cached across a redeploy (see `docs/learning-log.md`, 2026-11-29). `db` is deliberately not reloaded.
-- **Warehouse load:** every result is cached for 6 hours; the fighter list (about 5,300 rows) and event list
-  (about 1,260) and the title reigns (about 170) are loaded once and filtered in the session, so typing never queries; queries are capped by
-  `LIMIT` and cancelled after 90 s. A page view costs at most 3 small statements when nothing is cached.
+  are cards, split into men's and women's divisions, sorted with a column dropdown and an order toggle (in place,
+  kept in the URL as `&sort=days&dir=desc`; widgets rather than header links, so there is no page reload). Each
+  current champion's last fight (any organisation) comes from one small query (`CHAMPION_LAST_FIGHTS`, about a
+  dozen rows).
+- **Redeploys:** the entry script reloads `display`, `queries` and `visuals` on every run, and reads `style.css` on
+  every run, because Streamlit keeps imported modules cached across a redeploy (see `docs/learning-log.md`,
+  2026-11-29). `db` is deliberately not reloaded.
+- **Warehouse load:** every result is cached for 6 hours. Shared frames (fighter list, about 5,300 rows; event
+  list, about 1,260; title reigns, about 170; champions' last fights and photos; the career-average distribution,
+  one row; freshness) load once per cache period for all viewers and are filtered in the session, so typing never
+  queries. Page-specific lookups are small key lookups: at most 4 for a fighter, 3 for a fight, 1 for an event.
+  Queries are capped by `LIMIT` and cancelled after 90 s.
+- **Career-average bars** show where a fighter ranks among fighters with at least 5 bouts of stats
+  (`STAT_PERCENTILES`, 99 quantiles per stat); below 5 bouts the value is shown without a bar.
 
 ## Run locally
 ```bash
@@ -43,7 +53,7 @@ streamlit run app/streamlit_app.py              # run from the repo root so .str
 A local `.streamlit/secrets.toml` (gitignored) works too; see `secrets.toml.example`. Locally the app may use
 your own token; the deployed app must use the read-only service principal.
 
-Tests: `python -m pytest tests/test_app_display.py tests/test_app_db.py -q`.
+Tests: `python -m pytest tests/test_app_display.py tests/test_app_visuals.py tests/test_app_db.py -q`.
 
 ## Deploy to Streamlit Community Cloud
 1. **Service principal** (once): `mma-dashboard-reader`, with only `USE CATALOG mma`, `USE SCHEMA mma.silver`,
