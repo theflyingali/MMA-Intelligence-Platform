@@ -128,7 +128,8 @@ def footer(with_freshness: bool = True) -> None:
     note = _freshness() if with_freshness else ""
     html(f'<div class="footer">Data by <a href="{d.UFCALENDAR_URL}" target="_blank" rel="noopener">UFCalendar</a>. '
          f"{d.esc(note) + ' ' if note else ''}"
-         "For display and analysis only. Not affiliated with any organisation.</div>")
+         "For display and analysis only. Not affiliated with any organisation. Fighter photos: Wikimedia Commons "
+         f'(Creative Commons), {d.link("photo credits", d.href("about", credits="1"))}.</div>')
 
 
 def topbar(view: str, scope: d.Scope) -> d.Scope:
@@ -371,8 +372,7 @@ def page_fighters(scope: d.Scope) -> None:
         html(v.section("Results", f"{len(found)} match{'es' if len(found) != 1 else ''}"
                        + (" (first 48 shown)" if len(found) == 48 else "")))
         rows = found.to_dict("records")
-        html('<div class="grid-sm">' + "".join(v.fighter_card(f, scope) for f in rows) + "</div>"
-             + v.photo_credits((f["name"], f) for f in rows))
+        html('<div class="grid-sm">' + "".join(v.fighter_card(f, scope) for f in rows) + "</div>")
         return
 
     ranks = rankings_frame()
@@ -390,8 +390,7 @@ def page_fighters(scope: d.Scope) -> None:
         if not cards:
             st.info("Rankings are not available right now.")
             return
-        html('<div class="grid-sm">' + "".join(cards) + "</div>" + v.photo_credits(
-            (r["fighter_name"], r) for r in p4p.to_dict("records")))
+        html('<div class="grid-sm">' + "".join(cards) + "</div>")
         st.caption("Official boards from UFCalendar (UFC: the media panel published on ufc.com). RIZIN has none. "
                    "Pick an organisation above for every division.")
         return
@@ -403,8 +402,7 @@ def page_fighters(scope: d.Scope) -> None:
         st.info("Rankings are not available right now.")
         return
     groups = sorted(board.groupby("division_slug"), key=lambda kv: division_order(kv[0]))
-    html('<div class="grid-sm">' + "".join(v.ranking_card(part, scope) for _, part in groups) + "</div>"
-         + v.photo_credits((r["fighter_name"], r) for r in board.to_dict("records")))
+    html('<div class="grid-sm">' + "".join(v.ranking_card(part, scope) for _, part in groups) + "</div>")
     st.caption("Champion first (C), then the top contenders; open a card for the rest. Arrows show movement since the "
                "previous board. Names without a link are ranked fighters the data cannot match to a profile.")
 
@@ -773,13 +771,19 @@ few days and is shown here for display and analysis only.
   this app. The "in this app's data" record counts only the fights listed on the fighter's page.
 - **Career averages** are as published by the source. The bars compare a fighter with everyone who has at least
   {q.STAT_PERCENTILE_MIN_BOUTS} bouts of stats, so they show how a fighter ranks, not how good they are.
-- **Photos** are Creative Commons images from Wikimedia Commons. Large photos are credited underneath; small
-  ones in lists are credited together at the end of the list. Fighters without a photo show their initials.
+- **Photos** are Creative Commons images from Wikimedia Commons. Each photographer is credited in the list below
+  (and when you hover over a photo). Fighters without a photo show their initials.
 - **Missing details.** Some fighters have no date of birth, reach or stance; these show as a dash or "Unknown".
 - **Cancelled events** are not listed, and cancelled fights are left off fight cards.
 
 This is a personal, non-commercial learning project and is not affiliated with any organisation.
 """, unsafe_allow_html=True)
+    index = load("FIGHTER_INDEX")
+    pics = index[index["url"].notna()].to_dict("records")
+    html(v.section("Photo credits", f"{len(pics)} photos"))
+    st.caption("Fighter photos are from Wikimedia Commons under the licences listed. Thank you to the photographers.")
+    with st.expander(f"Show all {len(pics)} photo credits", expanded=st.query_params.get("credits") == "1"):
+        html(v.credits_table(pics, d.ALL))
 
 
 # --------------------------------------------------------------------------------------------- main

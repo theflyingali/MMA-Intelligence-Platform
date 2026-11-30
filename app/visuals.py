@@ -24,7 +24,10 @@ try:  # inside the app, `app/` is on sys.path; in tests the package import is us
 except ImportError:  # pragma: no cover - exercised by the test import path
     from app import display as d
 
+# How a fight ended. Finishes are coloured and decisions neutral, so a card reads "how many were finished" at a
+# glance; each method also has an icon, so colour is never the only cue. Red and blue are avoided (corners, losses).
 METHOD_CSS = {"KO/TKO": "m-ko", "Submission": "m-sub", "Decision": "m-dec", "Other": "m-oth"}
+METHOD_ICONS = {"KO/TKO": "👊", "Submission": "🔒", "Decision": "⚖️", "Other": "·"}
 METHOD_COLOURS = {"KO/TKO": "var(--ko)", "Submission": "var(--sub)", "Decision": "var(--dec)", "Other": "var(--oth)"}
 ORG_COLOURS = {"ufc": "#E5484D", "dwcs": "#F5A524", "pfl": "#4C8DFF", "oktagon": "#F5D90A", "rizin": "#E879F9"}
 RESULT_CODES = {"Win": "W", "Loss": "L", "Draw": "D", "No contest": "N", "Unknown": "U", "Cancelled": "U"}
@@ -81,7 +84,8 @@ def method_chip(method_normalized: Any, finish_detail: Any = None, method: Any =
     label = d.method_label(method_normalized, None, method)
     detail = method_detail(method_normalized, finish_detail, method)
     css = METHOD_CSS[method_group(method_normalized)]
-    chip = f'<span class="chip {css}">{d.esc(label)}</span>'
+    icon = METHOD_ICONS[method_group(method_normalized)]
+    chip = f'<span class="chip {css}"><i>{icon}</i>{d.esc(label)}</span>'
     return chip + (f' <span class="dim">{d.esc(detail)}</span>' if detail else "")
 
 
@@ -127,7 +131,8 @@ def stacked_bar(parts: Sequence[tuple[str, int, str]], thick: bool = False, lege
         return ""
     spans = "".join(f'<span style="width:{n / total * 100:.2f}%;background:{c}" title="{d.esc(k)}: {n}"></span>'
                     for k, n, c in parts if n > 0)
-    keys = "".join(f'<span><i style="background:{c}"></i>{d.esc(k)} <b>{n}</b></span>' for k, n, c in parts if n > 0)
+    keys = "".join(f'<span><i style="background:{c}"></i>{METHOD_ICONS.get(k, "") + " " if k in METHOD_ICONS else ""}'
+                   f'{d.esc(k)} <b>{n}</b></span>' for k, n, c in parts if n > 0)
     bar = f'<div class="sbar{" thick" if thick else ""}">{spans}</div>'
     return bar + (f'<div class="legend">{keys}</div>' if legend else "")
 
@@ -193,28 +198,40 @@ def has_credited_photo(image: Mapping[str, Any] | None) -> bool:
                 and not d.missing(image.get("license")))
 
 
-def photo_credit(image: Mapping[str, Any]) -> str:
-    licence_url, source = _safe_url(image.get("license_url")), _safe_url(image.get("source_page"))
-    lic = (f'<a href="{d.esc(licence_url)}" target="_blank" rel="noopener">{d.esc(image["license"])}</a>'
-           if licence_url else d.esc(image["license"]))
-    via = f', via <a href="{d.esc(source)}" target="_blank" rel="noopener">Wikimedia Commons</a>' if source else ""
-    return f'<div class="credit">Photo: {d.esc(image["artist"])}, {lic}{via}</div>'
+def credit_text(image: Mapping[str, Any]) -> str:
+    """'Photo: Artist, CC BY 3.0, via Wikimedia Commons' as plain text (for tooltips)."""
+    return f"Photo: {image['artist']}, {image['license']}, via Wikimedia Commons"
 
 
-def avatar(image: Mapping[str, Any] | None, name: Any, size: str = "md", credit: bool = True) -> str:
+def avatar(image: Mapping[str, Any] | None, name: Any, size: str = "md") -> str:
     """Round (or, for 'xl', rounded-square) avatar: the photo over coloured initials.
 
     The photo is a CSS background over the initials (the wrapper carries the accessible label), so if it fails to
-    load the initials show instead of a broken-image icon. Without a full credit, only the initials are shown. `credit=False` is for
-    callers that print the credit elsewhere; it must never be used to show a photo without one.
+    load the initials show instead of a broken-image icon. Without a full credit, only the initials are shown.
+    The credit is the photo's tooltip; the full list with licence and source links is on About the data
+    (`credits_table`), linked from every page's footer.
     """
     shown = has_credited_photo(image)
     label = f"Photo of {d.esc(name)}" if shown else f"No photo of {d.esc(name)}"
     inner = f'<span class="ini">{d.esc(d.initials(name))}</span>'
+    title = ""
     if shown:
         inner += f'<span class="pic" style="background-image:url(\'{d.esc(css_url(image["url"]))}\')"></span>'
-    fig = f'<figure class="av av-{size}" role="img" aria-label="{label}" style="--h:{hue(name)}">{inner}</figure>'
-    return fig + (photo_credit(image) if credit and has_credited_photo(image) else "")
+        title = f' title="{d.esc(credit_text(image))}"'
+    return f'<figure class="av av-{size}" role="img" aria-label="{label}"{title} style="--h:{hue(name)}">{inner}</figure>'
+
+
+def credits_table(photos: Iterable[Mapping[str, Any]], scope: d.Scope) -> str:
+    """Every photo the app can show (one per fighter): fighter, photographer, licence and source, by name."""
+    rows = []
+    for p in sorted((p for p in photos if has_credited_photo(p)), key=lambda p: d.normalise(p.get("name"))):
+        licence_url, source = _safe_url(p.get("license_url")), _safe_url(p.get("source_page"))
+        lic = (f'<a href="{d.esc(licence_url)}" target="_blank" rel="noopener">{d.esc(p["license"])}</a>'
+               if licence_url else d.esc(p["license"]))
+        src = f'<a href="{d.esc(source)}" target="_blank" rel="noopener">Wikimedia Commons</a>' if source else d.DASH
+        rows.append([fighter_link(p.get("fighter_id"), p.get("name"), scope), d.esc(p["artist"]),
+                     f'<span class="nowrap">{lic}</span>', f'<span class="nowrap">{src}</span>'])
+    return d.html_table(["Fighter", "Photographer", "Licence", "Source"], rows) if rows else ""
 
 
 # ------------------------------------------------------------------------------------------- events
@@ -618,7 +635,7 @@ def _rank_row(r: Mapping[str, Any], scope: d.Scope) -> str:
     champ = d.truthy(r.get("is_champion")) or (not d.missing(r.get("rank")) and int(r["rank"]) == 0)
     rank = "C" if champ else ("" if d.missing(r.get("rank")) else str(int(r["rank"])))
     return (f'<div class="rk{" champ" if champ else ""}"><span class="no">{rank}</span>'
-            f'{avatar(r if has_credited_photo(r) else None, r.get("fighter_name"), "xs", credit=False)}'
+            f'{avatar(r if has_credited_photo(r) else None, r.get("fighter_name"), "xs")}'
             f'<span class="who">{flag_html(r.get("country_code"))}{fighter_link(r.get("fighter_id"), r.get("fighter_name"), scope)}</span>'
             f"{movement_html(r.get('movement'), r.get('is_new'))}</div>")
 
@@ -639,7 +656,6 @@ def is_p4p(slug: Any) -> bool:
 def ranking_card(rows: pd.DataFrame, scope: d.Scope, top: int = 5, title: str | None = None) -> str:
     """One division's board: the champion and the top `top` contenders, with the rest behind 'More'.
 
-    Small photos carry no caption here; the page lists their credits (see `photo_credits`).
     """
     rows = rows.sort_values("rank")
     head = title or division_title(rows["division_slug"].iloc[0])
@@ -655,32 +671,6 @@ def ranking_card(rows: pd.DataFrame, scope: d.Scope, top: int = 5, title: str | 
     return f'<div class="card rcard"><h4>{d.esc(head)}</h4>{body}</div>'
 
 
-def photo_credits(items: Iterable[tuple[Any, Mapping[str, Any] | None]]) -> str:
-    """One line crediting every small photo shown in a section (name, photographer, licence, source).
-
-    Thumbnails are too small for a caption each, so their CC credits are listed together under the section, in a
-    collapsed line that opens on click (on the same page as the photos).
-    Items without a full credit are skipped (their photos are not shown either). Duplicate names count once.
-    """
-    seen: set[str] = set()
-    parts = []
-    for name, image in items:
-        if not has_credited_photo(image) or str(name) in seen:
-            continue
-        seen.add(str(name))
-        licence_url = _safe_url(image.get("license_url"))
-        lic = (f'<a href="{d.esc(licence_url)}" target="_blank" rel="noopener">{d.esc(image["license"])}</a>'
-               if licence_url else d.esc(image["license"]))
-        source = _safe_url(image.get("source_page"))
-        who = (f'<a href="{d.esc(source)}" target="_blank" rel="noopener">{d.esc(name)}</a>' if source else d.esc(name))
-        parts.append(f"{who}: {d.esc(image['artist'])}, {lic}")
-    if not parts:
-        return ""
-    n = len(parts)
-    return (f'<details class="credits"><summary>Photo credits: {n} Creative Commons photo{"s" if n != 1 else ""} from '
-            f'Wikimedia Commons</summary>{"; ".join(parts)}.</details>')
-
-
 # ------------------------------------------------------------------------------------------- fighter search
 
 
@@ -688,7 +678,7 @@ def fighter_card(f: Mapping[str, Any], scope: d.Scope, meta: str | None = None) 
     """Search result: initials avatar, name, nickname, flag, organisations, bouts and last bout.
 
     `meta` replaces the organisations and bouts line (plain text, escaped here). When the row carries a
-    credited photo (`url`, `artist`, `license`) it is shown; list its credit with `photo_credits`.
+    credited photo (`url`, `artist`, `license`) it is shown.
     """
     nick = f'<div class="fnick">“{d.esc(f.get("nickname"))}”</div>' if not d.missing(f.get("nickname")) else ""
     org_names = ", ".join(d.org_label(k) for k in str(f.get("orgs") or "").split(",") if k)
@@ -696,7 +686,7 @@ def fighter_card(f: Mapping[str, Any], scope: d.Scope, meta: str | None = None) 
     meta = meta if meta is not None else " · ".join(x for x in (org_names, f"{bouts} fight{'s' if bouts != 1 else ''}",
                                   f"last {d.fmt_date(f.get('last_bout_at'))}" if not d.missing(f.get("last_bout_at")) else "") if x)
     url = d.href("fighter", scope, id=int(f["fighter_id"]))
-    photo = f if has_credited_photo(f) else None  # credited under the results (photo_credits)
-    return (f'<a class="fcard" href="{d.esc(url)}" target="_self">{avatar(photo, f.get("name"), "sm", credit=False)}'
+    photo = f if has_credited_photo(f) else None
+    return (f'<a class="fcard" href="{d.esc(url)}" target="_self">{avatar(photo, f.get("name"), "sm")}'
             f'<div><div class="fn">{flag_html(f.get("country_code"))}{d.esc(f.get("name"))}</div>{nick}'
             f'<div class="fmeta">{d.esc(meta)}</div></div></a>')
