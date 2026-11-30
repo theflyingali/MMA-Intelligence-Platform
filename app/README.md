@@ -28,8 +28,14 @@ Reads only `mma.silver` through the Databricks SQL Statement Execution API, host
   filter; nulls show as a dash or "Unknown"; the one bout with outcome `unknown` shows as "Result unknown".
 - **Titles:** title bouts are labelled from `title_kind` (title fight, interim, superfight, tournament final),
   never `is_title`. The Champions page (`?view=champions&division=middleweight`) and the profile badge and
-  title history read `title_reign`, which is UFC only; with the UFC deselected the page says so. Each current champion's last fight
-  (any organisation) comes from one small query (`CHAMPION_LAST_FIGHTS`, about a dozen rows).
+  title history read `title_reign`, which is UFC only; with the UFC deselected the page says so. Current champions
+  are cards, split into men's and women's divisions, sorted with a column dropdown and an order toggle (in place,
+  kept in the URL as `&sort=days&dir=desc`; widgets rather than header links, so there is no page reload). Each
+  current champion's last fight (any organisation) comes from one small query (`CHAMPION_LAST_FIGHTS`, about a
+  dozen rows).
+- **Redeploys:** the entry script reloads `display`, `queries` and `visuals` on every run, and reads `style.css` on
+  every run, because Streamlit keeps imported modules cached across a redeploy (see `docs/learning-log.md`,
+  2026-11-29). `db` is deliberately not reloaded.
 - **Warehouse load:** every result is cached for 6 hours. Shared frames (fighter list, about 5,300 rows; event
   list, about 1,260; title reigns, about 170; champions' last fights and photos; the career-average distribution,
   one row; freshness) load once per cache period for all viewers and are filtered in the session, so typing never
