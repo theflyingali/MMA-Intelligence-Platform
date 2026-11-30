@@ -21,10 +21,13 @@ Reads only `mma.silver` through the Databricks SQL Statement Execution API, host
   only for undecided bouts where `corner_reliable` is true, with a note that corner A is not a performance stat.
 - **Photos:** only UFCalendar's Wikimedia Commons / CC photos, each shown with its photographer, licence and
   source link (a licence requirement); a photo without that credit is not shown, and fighters without one get
-  their initials. The photo is drawn over the initials, so a photo that fails to load shows the initials. Large
-  photos carry their credit underneath; small thumbnails in lists (rankings, search results) are credited together
-  in a "Photo credits" line at the end of that list, which opens on click. Never photos from ESPN, Tapology, UFC or
+  their initials. The photo is drawn over the initials, so a photo that fails to load shows the initials. Credits are
+  not printed next to photos: each photo's credit is its hover text, and the full list (fighter, photographer,
+  licence, source) is the "Photo credits" section of About the data, linked from every page's footer. Never photos from ESPN, Tapology, UFC or
   other sites (copyrighted).
+- **Method colours:** finishes are vivid (KO/TKO ember 👊, submission violet 🔒), a decision is neutral grey ⚖️
+  (it went the distance), other results slate. Icons mean colour is never the only cue; red, blue and gold are
+  kept for losses, corners (never shown) and winners or titles.
 - **Organisations:** Events, Fighters and Champions show one organisation at a time, or all (`?org=ufc`). Contender
   Series is not an organisation: it is part of the UFC view, its events have outlined cards, and a switch hides it
   (`&dwcs=0`). Fighter, fight and event pages are not filtered (fighters move between promotions). Old links with

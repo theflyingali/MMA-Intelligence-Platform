@@ -25,25 +25,33 @@ def bout(**kw):
 # ------------------------------------------------------------------------------------- photos
 
 
-def test_avatar_shows_photo_over_initials_with_credit():
+def test_avatar_shows_photo_over_initials_with_credit_as_tooltip():
     out = v.avatar(IMG, "Islam Makhachev")
     assert "background-image:url('https://cdn.example/a.webp')" in out and '<span class="ini">IM</span>' in out
     assert 'aria-label="Photo of Islam Makhachev"' in out and "<img" not in out
-    assert "Photo: Новости &lt;ННТ&gt;, " in out and ">CC BY 3.0</a>" in out and "Wikimedia Commons</a>" in out
+    assert 'title="Photo: Новости &lt;ННТ&gt;, CC BY 3.0, via Wikimedia Commons"' in out
+    assert "credit" not in out  # no caption next to the photo
 
 
 @pytest.mark.parametrize("bad", [{**IMG, "artist": None}, {**IMG, "license": float("nan")},
                                  {**IMG, "url": "http://x/a.jpg"}, {**IMG, "url": "javascript:alert(1)"}, None])
 def test_avatar_without_full_credit_or_https_shows_initials_only(bad):
     out = v.avatar(bad, "Islam Makhachev")
-    assert "background-image" not in out and "Photo:" not in out and ">IM</span>" in out
+    assert "background-image" not in out and "title=" not in out and ">IM</span>" in out
     assert 'aria-label="No photo of Islam Makhachev"' in out
 
 
-def test_avatar_credit_without_links_and_url_cannot_break_out_of_css():
-    out = v.avatar({**IMG, "license_url": None, "source_page": None, "url": "https://x/a'b(c).jpg"}, "X")
-    assert out.endswith('<div class="credit">Photo: Новости &lt;ННТ&gt;, CC BY 3.0</div>')
-    assert "url('https://x/a%27b%28c%29.jpg')" in out
+def test_avatar_url_cannot_break_out_of_css():
+    assert "url('https://x/a%27b%28c%29.jpg')" in v.avatar({**IMG, "url": "https://x/a'b(c).jpg"}, "X")
+
+
+def test_credits_table_lists_only_credited_photos_by_name():
+    rows = [{**IMG, "fighter_id": 2, "name": "Zed"}, {**IMG, "fighter_id": 1, "name": "Ábel", "license_url": None},
+            {**IMG, "fighter_id": 3, "name": "No Credit", "artist": None}]
+    out = v.credits_table(rows, ALL)
+    assert out.index("Ábel") < out.index("Zed") and "No Credit" not in out
+    assert ">CC BY 3.0</a>" in out and "<span class=\"nowrap\">CC BY 3.0</span>" in out and "Wikimedia Commons</a>" in out
+    assert v.credits_table([], ALL) == ""
 
 
 def test_avatar_colour_is_stable_per_name():
@@ -60,8 +68,9 @@ def test_flag():
 
 
 def test_method_chip_colours_by_group_and_keeps_detail():
-    assert v.method_chip("ko_tko", "Punches") == '<span class="chip m-ko">KO/TKO</span> <span class="dim">Punches</span>'
-    assert v.method_chip("decision_split") == '<span class="chip m-dec">Decision (split)</span>'
+    assert v.method_chip("ko_tko", "Punches") == (
+        '<span class="chip m-ko"><i>👊</i>KO/TKO</span> <span class="dim">Punches</span>')
+    assert v.method_chip("decision_split") == '<span class="chip m-dec"><i>⚖️</i>Decision (split)</span>'
     assert 'class="chip m-sub"' in v.method_chip("technical_submission")
     assert 'class="chip m-oth"' in v.method_chip(None, None, "Overturned")
     assert v.method_detail("submission", "Rear-Naked Choke") == "Rear-Naked Choke"
@@ -203,13 +212,6 @@ def test_division_title_and_p4p():
     assert v.division_title("mens-pound-for-pound") == "Men's pound-for-pound"
     assert v.division_title("pound-for-pound") == "Pound-for-pound" and v.is_p4p("womens-pound-for-pound")
     assert v.division_title("womens-flyweight") == "Women's Flyweight" and not v.is_p4p("lightweight")
-
-
-def test_photo_credits_list_each_credited_photo_once():
-    out = v.photo_credits([("A", IMG), ("A", IMG), ("B", {**IMG, "artist": None}), ("C", None)])
-    assert out.count("Новости &lt;ННТ&gt;") == 1 and ">A</a>" in out and "B" not in out.replace("CC BY", "")
-    assert out.startswith('<details class="credits"><summary>Photo credits: 1 Creative Commons photo')
-    assert v.photo_credits([("C", None)]) == ""
 
 
 def test_contender_series_card_is_styled_apart():
