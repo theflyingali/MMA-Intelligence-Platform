@@ -106,8 +106,25 @@ def test_parse_orgs_and_links():
     assert d.parse_orgs(None) == list(d.ORG_KEYS)
     assert d.parse_orgs("pfl,nonsense, RIZIN") == ["pfl", "rizin"]
     assert d.parse_orgs("nonsense") == list(d.ORG_KEYS)
-    assert d.href("fighter", list(d.ORG_KEYS), id=7) == "?view=fighter&id=7"
-    assert d.href("fighter", ["pfl"], id=7) == "?view=fighter&id=7&orgs=pfl"
+    assert d.href("fighter", d.ALL, id=7) == "?view=fighter&id=7"
+    assert d.href("fighter", d.Scope("pfl"), id=7) == "?view=fighter&id=7&org=pfl"
+    assert d.href("events", d.Scope("ufc", dwcs=False)) == "?view=events&org=ufc&dwcs=0"
+
+
+def test_scope_keys_treat_contender_series_as_part_of_ufc():
+    assert d.ALL.keys == ["ufc", "dwcs", "pfl", "oktagon", "rizin"]
+    assert d.Scope("ufc").keys == ["ufc", "dwcs"] and d.Scope("ufc", dwcs=False).keys == ["ufc"]
+    assert d.Scope("rizin").keys == ["rizin"] and d.Scope("rizin", dwcs=False).keys == ["rizin"]
+    assert d.Scope("all", dwcs=False).keys == ["ufc", "pfl", "oktagon", "rizin"]
+    assert d.Scope("ufc").shows_ufc and not d.Scope("pfl").shows_ufc
+
+
+def test_parse_scope_including_old_links():
+    assert d.parse_scope(None) == d.ALL and d.parse_scope("PFL") == d.Scope("pfl")
+    assert d.parse_scope("bkfc") == d.ALL and d.parse_scope("ufc", "0") == d.Scope("ufc", dwcs=False)
+    assert d.parse_scope(None, None, "oktagon") == d.Scope("oktagon")
+    assert d.parse_scope(None, None, "ufc,dwcs") == d.Scope("ufc")
+    assert d.parse_scope(None, None, "ufc,pfl") == d.ALL
 
 
 def test_source_text_is_escaped():

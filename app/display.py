@@ -30,6 +30,7 @@ ORG_LABELS: dict[str, str] = {
     "rizin": "RIZIN",
 }
 ORG_KEYS: tuple[str, ...] = tuple(ORG_LABELS)
+ORGS: tuple[str, ...] = ("ufc", "pfl", "oktagon", "rizin")  # the organisations a viewer can pick
 
 METHOD_LABELS: dict[str, str] = {
     "ko_tko": "KO/TKO",
@@ -79,12 +80,56 @@ def esc(value: Any, placeholder: str = DASH) -> str:
     return placeholder if missing(value) else html.escape(str(value))
 
 
-def href(view: str, orgs: Sequence[str] | None = None, **params: Any) -> str:
-    """Relative link inside the app. Selected organisations travel with every link."""
+@dataclass(frozen=True)
+class Scope:
+    """What the viewer is looking at: one organisation (or all) and whether Contender Series is included.
+
+    Contender Series is UFC's development series, not an organisation: it is part of the UFC view, styled
+    apart, and can be switched off. `keys` are the event-level keys (see `org_key`) the scope covers.
+    """
+
+    org: str = "all"
+    dwcs: bool = True
+
+    @property
+    def keys(self) -> list[str]:
+        base = list(ORGS) if self.org == "all" else [self.org]
+        keys = [k for k in ORG_KEYS if k in base or (k == "dwcs" and "ufc" in base)]
+        return keys if self.dwcs else [k for k in keys if k != "dwcs"]
+
+    @property
+    def shows_ufc(self) -> bool:
+        return self.org in ("all", "ufc")
+
+    def params(self) -> dict[str, str]:
+        out = {} if self.org == "all" else {"org": self.org}
+        if not self.dwcs:
+            out["dwcs"] = "0"
+        return out
+
+    @property
+    def label(self) -> str:
+        return "All organisations" if self.org == "all" else org_label(self.org)
+
+
+ALL = Scope()
+
+
+def parse_scope(org: str | None, dwcs: str | None = None, legacy_orgs: str | None = None) -> Scope:
+    """Scope from the URL. Unknown orgs mean all. Old links (`orgs=pfl` or `orgs=ufc,dwcs`) still work."""
+    key = (org or "").strip().lower()
+    if key not in ORGS and legacy_orgs:
+        picked = {k for k in parse_orgs(legacy_orgs) if k != "dwcs"}
+        key = picked.pop() if len(picked) == 1 else "all"
+    return Scope(key if key in ORGS else "all", str(dwcs or "1").strip() != "0")
+
+
+def href(view: str, scope: Scope | None = None, **params: Any) -> str:
+    """Relative link inside the app. The scope (organisation, Contender Series) travels with every link."""
     query: dict[str, Any] = {"view": view}
     query.update({k: v for k, v in params.items() if not missing(v)})
-    if orgs is not None and tuple(orgs) != ORG_KEYS:
-        query["orgs"] = ",".join(orgs)
+    if scope is not None:
+        query.update(scope.params())
     return "?" + urlencode(query)
 
 
