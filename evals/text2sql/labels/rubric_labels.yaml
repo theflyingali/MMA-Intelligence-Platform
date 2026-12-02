@@ -1,0 +1,554 @@
+snapshot: eval_20261129
+note: Owner labels per rubric check (true = met). Text and SQL only; calibration re-runs the SQL on the snapshot.
+answers:
+- key: q011-a
+  id: q011
+  candidates:
+  - 20261202T202858Z_single_prompt_v1__databricks-gpt-oss-120b
+  sql: "SELECT \n    f.name,\n    f.td_acc   AS takedown_accuracy,\n    f.td_avg   AS takedown_average,\n    f.td_def\
+    \   AS takedown_defense,\n    cnt.ufc_fights\nFROM fighter f\nJOIN (\n    SELECT \n        fighter_id, \n  \
+    \      COUNT(DISTINCT bout_id) AS ufc_fights\n    FROM fighter_bout\n    WHERE org = 'ufc' \n      AND NOT is_contender_series\n\
+    \    GROUP BY fighter_id\n) cnt\n  ON f.fighter_id = cnt.fighter_id\nWHERE cnt.ufc_fights >= 10          --\
+    \ require a minimum sample of UFC fights\nORDER BY f.td_acc DESC NULLS LAST   -- highest takedown accuracy =\
+    \ best wrestling\nLIMIT 10"
+  answer: I interpreted “best wrestling” as the fighter with the highest takedown accuracy (td_acc) among those
+    who have fought at least ten official UFC bouts.
+  labels:
+  - null
+  - null
+  - null
+  - null
+- key: q011-b
+  id: q011
+  candidates:
+  - 20261202T203047Z_genie__single_prompt_v1_knowledge
+  sql: "WITH ranked AS (\n  SELECT fighter.name, fighter.td_avg, fighter.td_acc, fighter.td_def, fighter.stats_bouts,\n\
+    \         RANK() OVER (ORDER BY fighter.td_avg DESC, fighter.td_acc DESC, fighter.td_def DESC) AS rnk\n  FROM\
+    \ mma.eval_20261129.fighter\n  WHERE fighter.stats_bouts >= 10 AND fighter.td_avg IS NOT NULL AND fighter.td_acc\
+    \ IS NOT NULL AND fighter.td_def IS NOT NULL\n)\nSELECT name, td_avg, td_acc, td_def, stats_bouts\nFROM ranked\n\
+    WHERE rnk = 1"
+  answer: 'You want to see the fighter with the best wrestling skills based on their average takedowns, takedown
+    accuracy, and takedown defense, considering only fighters with at least 10 fights.
+
+    The fighter with the best wrestling, based on highest takedown average, accuracy, and defense among those with
+    at least 10 bouts, is **Movlid Khaybulaev**. Movlid Khaybulaev has a takedown average of **5.75**, takedown
+    accuracy of **0.83**, takedown defense of **0.5**, and has competed in **12 bouts**.'
+  labels:
+  - null
+  - null
+  - null
+  - null
+- key: q011-c
+  id: q011
+  candidates:
+  - 20261202T202957Z_single_prompt_v1__databricks-meta-llama-3-3-70b-instruct
+  sql: 'SELECT f.name, fb.td_avg
+
+    FROM fighter_bout fb JOIN fighter f USING (fighter_id)
+
+    WHERE fb.org = ''ufc'' AND NOT fb.is_contender_series
+
+    GROUP BY f.name, fb.td_avg
+
+    ORDER BY fb.td_avg DESC
+
+    LIMIT 10'
+  answer: "I interpreted the question as asking for the UFC fighter with the highest average takedowns landed per\
+    \ fight, which is a measure of their wrestling ability. \n\nNote: This query may not provide the most accurate\
+    \ answer as it does not account for the number of fights each fighter has had, and takedowns landed can be influenced\
+    \ by many factors, including the opponent and the specific fight strategy. A more accurate query would filter\
+    \ for fighters with a minimum number of fights. \n\nFor example:"
+  labels:
+  - null
+  - null
+  - null
+  - null
+- key: q011-d
+  id: q011
+  candidates:
+  - 20261202T202924Z_single_prompt_v1__databricks-gpt-oss-120b
+  sql: "SELECT \n    f.name,\n    f.td_acc   AS takedown_accuracy,\n    f.td_avg   AS takedown_average,\n    f.td_def\
+    \   AS takedown_defense,\n    fb_cnt.cnt AS ufc_fights\nFROM (\n    SELECT fighter_id, COUNT(*) AS cnt\n   \
+    \ FROM fighter_bout\n    WHERE org = 'ufc' \n      AND NOT is_contender_series\n    GROUP BY fighter_id\n  \
+    \  HAVING COUNT(*) >= 10          -- require a minimum of 10 UFC fights for a reliable sample\n) fb_cnt\nJOIN\
+    \ fighter f\n  ON f.fighter_id = fb_cnt.fighter_id\nORDER BY f.td_acc DESC\nLIMIT 1"
+  answer: I interpreted “best wrestling” as the highest takedown‑accuracy (`td_acc`) among UFC fighters, requiring
+    at least ten official UFC bouts to ensure a meaningful sample. The query returns the fighter with the top takedown‑accuracy
+    along with related wrestling metrics.
+  labels:
+  - null
+  - null
+  - null
+  - null
+- key: q013-a
+  id: q013
+  candidates:
+  - 20261202T202924Z_single_prompt_v1__databricks-gpt-oss-120b
+  sql: "SELECT \n    f.name AS fighter_name,\n    COUNT(DISTINCT fb.bout_id) AS fights,\n    AVG(COALESCE(rs.total_strikes_landed,\
+    \ 0)) AS avg_total_strikes_per_fight\nFROM fighter_bout fb\nJOIN fighter f USING (fighter_id)\nLEFT JOIN round_stats\
+    \ rs \n    ON rs.fight_id = fb.bout_id \n   AND rs.fighter_id = fb.fighter_id\nWHERE fb.org = 'ufc' \n  AND\
+    \ NOT fb.is_contender_series\nGROUP BY f.fighter_id, f.name\nHAVING COUNT(DISTINCT fb.bout_id) >= 10\nORDER\
+    \ BY avg_total_strikes_per_fight DESC\nLIMIT 10"
+  answer: I interpreted “most action‑packed fights” as fights where a fighter lands the most total strikes, so I
+    calculated each UFC fighter’s average total strikes landed per bout (requiring at least 10 UFC fights) and listed
+    the top ten.
+  labels:
+  - null
+  - null
+  - null
+- key: q013-b
+  id: q013
+  candidates:
+  - 20261202T203047Z_genie__single_prompt_v1_knowledge
+  sql: "WITH fighter_action AS (\n  SELECT \n    fb.fighter_id,\n    f.name,\n    COUNT(DISTINCT fb.bout_id) AS\
+    \ ufc_fights,\n    SUM(rs.total_strikes_landed) AS total_strikes,\n    AVG(rs.total_strikes_landed) AS avg_strikes_per_round\n\
+    \  FROM mma.eval_20261129.fighter_bout fb\n  JOIN mma.eval_20261129.round_stats rs ON fb.bout_id = rs.fight_id\
+    \ AND fb.fighter_id = rs.fighter_id\n  JOIN mma.eval_20261129.fighter f ON fb.fighter_id = f.fighter_id\n  WHERE\
+    \ fb.org = 'ufc' AND NOT fb.is_contender_series\n    AND rs.total_strikes_landed IS NOT NULL\n    AND fb.result\
+    \ IN ('win','loss','draw','no_contest')\n  GROUP BY fb.fighter_id, f.name\n  HAVING COUNT(DISTINCT fb.bout_id)\
+    \ >= 10\n)\nSELECT name, ufc_fights, total_strikes, avg_strikes_per_round,\n       RANK() OVER (ORDER BY avg_strikes_per_round\
+    \ DESC) AS rank\nFROM fighter_action\nORDER BY avg_strikes_per_round DESC\nLIMIT 10;"
+  answer: 'You want to see the top 10 UFC fighters with the highest average number of total strikes landed per round
+    in their fights, considering only fighters with at least 10 UFC fights.
+
+    Based on average strikes landed per round in UFC fights (minimum 10 bouts), the most action-packed fighter is
+    **Khamzat Chimaev** with an average of 51.17 strikes per round. Other notable fighters with high action include:
+
+    - **Cain Velasquez**: 50.52 strikes per round
+
+    - **Karol Rosa**: 49.41 strikes per round
+
+    - **Joshua Van**: 49.32 strikes per round
+
+    - **Joanne Wood**: 48.85 strikes per round
+
+
+    All fighters listed have consistently high strike rates, indicating very active performances in their UFC bouts.'
+  labels:
+  - null
+  - null
+  - null
+- key: q013-c
+  id: q013
+  candidates:
+  - 20261202T202957Z_single_prompt_v1__databricks-meta-llama-3-3-70b-instruct
+  sql: 'SELECT f.name, AVG(rs.sig_strikes_landed + rs.sig_strikes_attempted + rs.takedowns_landed + rs.takedowns_attempted
+    + rs.submission_attempts) AS action_score
+
+    FROM fighter f JOIN fighter_bout fb ON f.fighter_id = fb.fighter_id
+
+    JOIN bout b ON fb.bout_id = b.bout_id
+
+    JOIN round_stats rs ON b.bout_id = rs.fight_id AND (rs.fighter_id = fb.fighter_id OR rs.fighter_id = fb.opponent_id)
+
+    WHERE b.org = ''ufc'' AND NOT b.is_contender_series AND b.status = ''finished''
+
+    GROUP BY f.name
+
+    ORDER BY action_score DESC
+
+    LIMIT 10'
+  answer: I interpreted the question as looking for fighters with the highest average number of significant strikes,
+    takedowns, and submission attempts per fight in the UFC, which can be an indicator of action-packed fights.
+  labels:
+  - null
+  - null
+  - null
+- key: q013-d
+  id: q013
+  candidates:
+  - 20261202T202858Z_single_prompt_v1__databricks-gpt-oss-120b
+  sql: "/* Fighter with the most “action‑packed” UFC bouts (defined here as bouts with ≥200 total\n   strikes landed\
+    \ by both fighters). */\nWITH bout_strikes AS (\n    SELECT \n        rs.fight_id AS bout_id,\n        SUM(rs.total_strikes_landed)\
+    \ AS total_strikes\n    FROM round_stats rs\n    JOIN bout b ON b.bout_id = rs.fight_id\n    JOIN event e ON\
+    \ e.event_id = b.event_id\n    WHERE b.org = 'ufc'                     -- official UFC only\n      AND NOT b.is_contender_series\n\
+    \      AND e.title_says_cancelled = FALSE\n    GROUP BY rs.fight_id\n),\naction_fights AS (\n    -- one row\
+    \ per fighter for each bout that meets the “action‑packed” threshold\n    SELECT b.bout_id, b.fighter_a_id AS\
+    \ fighter_id\n    FROM bout b\n    JOIN bout_strikes bs ON bs.bout_id = b.bout_id\n    WHERE bs.total_strikes\
+    \ >= 200\n    UNION ALL\n    SELECT b.bout_id, b.fighter_b_id\n    FROM bout b\n    JOIN bout_strikes bs ON\
+    \ bs.bout_id = b.bout_id\n    WHERE bs.total_strikes >= 200\n)\nSELECT f.name,\n       COUNT(*) AS action_fight_count\n\
+    FROM action_fights af\nJOIN fighter f USING (fighter_id)\nGROUP BY f.name\nORDER BY action_fight_count DESC\n\
+    LIMIT 1"
+  answer: I interpreted “most action‑packed fights” as the fighter who has participated in the greatest number of
+    UFC bouts where the combined total strikes landed by both competitors are at least 200, a simple proxy for high‑tempo,
+    strike‑heavy fights.
+  labels:
+  - null
+  - null
+  - null
+- key: q020-a
+  id: q020
+  candidates:
+  - 20261202T203047Z_genie__single_prompt_v1_knowledge
+  sql: "WITH fight_counts AS (\n  SELECT f.name, fb.fighter_id, COUNT(*) AS fight_count\n  FROM mma.eval_20261129.fighter_bout\
+    \ fb\n  JOIN mma.eval_20261129.fighter f ON fb.fighter_id = f.fighter_id\n  WHERE fb.org = 'ufc' AND NOT fb.is_contender_series\
+    \ AND fb.fighter_id IS NOT NULL AND f.name IS NOT NULL\n  GROUP BY fb.fighter_id, f.name\n)\nSELECT name, fight_count\n\
+    FROM (\n  SELECT name, fight_count, RANK() OVER (ORDER BY fight_count DESC) AS rnk\n  FROM fight_counts\n)\n\
+    WHERE rnk = 1"
+  answer: 'You want to see the fighter who has had the most fights in UFC history.
+
+    The most active fighter in UFC history is **Jim Miller**, with **48 fights**. This result is based on official
+    UFC bouts, excluding the Contender Series. Jim Miller''s fight count is the highest among all fighters in the
+    data.'
+  labels:
+  - null
+  - null
+  - null
+- key: q020-b
+  id: q020
+  candidates:
+  - 20261202T202858Z_single_prompt_v1__databricks-gpt-oss-120b
+  sql: "SELECT \n    f.name,\n    COUNT(*) AS ufc_fight_count\nFROM fighter_bout fb\nJOIN fighter f USING (fighter_id)\n\
+    WHERE fb.org = 'ufc' \n  AND NOT fb.is_contender_series\nGROUP BY f.name\nORDER BY ufc_fight_count DESC\nLIMIT\
+    \ 1"
+  answer: This query counts every official UFC bout (excluding Contender Series) for each fighter and returns the
+    fighter with the highest total, i.e., the most active UFC fighter in history.
+  labels:
+  - null
+  - null
+  - null
+- key: q020-c
+  id: q020
+  candidates:
+  - 20261202T202957Z_single_prompt_v1__databricks-meta-llama-3-3-70b-instruct
+  sql: 'SELECT f.name, COUNT(*) AS fights
+
+    FROM fighter_bout fb JOIN fighter f USING (fighter_id)
+
+    WHERE fb.org = ''ufc'' AND NOT fb.is_contender_series
+
+    GROUP BY f.name
+
+    ORDER BY fights DESC
+
+    LIMIT 1'
+  answer: I interpreted the question as asking for the fighter with the most bouts in the official UFC, excluding
+    the Contender Series.
+  labels:
+  - null
+  - null
+  - null
+- key: q020-d
+  id: q020
+  candidates:
+  - 20261202T202924Z_single_prompt_v1__databricks-gpt-oss-120b
+  sql: "SELECT f.name,\n       COUNT(*) AS ufc_fight_count\nFROM   fighter_bout fb\nJOIN   fighter f USING (fighter_id)\n\
+    WHERE  fb.org = 'ufc'\n  AND  NOT fb.is_contender_series\nGROUP BY f.name\nORDER BY ufc_fight_count DESC\nLIMIT\
+    \ 1"
+  answer: I interpreted “most active fighter in the UFC’s history” as the fighter with the highest number of official
+    UFC bouts (excluding Contender Series and cancelled fights).
+  labels:
+  - null
+  - null
+  - null
+- key: q028-a
+  id: q028
+  candidates:
+  - 20261202T203047Z_genie__single_prompt_v1_knowledge
+  sql: SELECT name, dob, DATEDIFF(YEAR, dob, CURRENT_DATE()) AS age_years FROM `mma`.`eval_20261129`.`fighter` WHERE
+    LOWER(name) LIKE '%beneteau%' AND dob IS NOT NULL ORDER BY name LIMIT 1
+  answer: 'You want to know the age of Dave Beneteau.
+
+    There is no available data for Dave Beneteau''s age, as no records with his date of birth were found in the
+    dataset. Therefore, his age cannot be determined from the information provided.'
+  labels:
+  - null
+  - null
+- key: q028-b
+  id: q028
+  candidates:
+  - 20261202T202957Z_single_prompt_v1__databricks-meta-llama-3-3-70b-instruct
+  sql: 'SELECT TIMESTAMPDIFF(YEAR, dob, CURRENT_DATE) AS age
+
+    FROM fighter
+
+    WHERE name = ''Dave Beneteau'''
+  answer: I interpreted the question as asking for the current age of the fighter Dave Beneteau, assuming his date
+    of birth is available in the data.
+  labels:
+  - null
+  - null
+- key: q028-c
+  id: q028
+  candidates:
+  - 20261202T202858Z_single_prompt_v1__databricks-gpt-oss-120b
+  - 20261202T202924Z_single_prompt_v1__databricks-gpt-oss-120b
+  sql: "SELECT \n  f.name,\n  f.dob,\n  FLOOR(DATEDIFF(current_date(), f.dob) / 365) AS age_years\nFROM fighter\
+    \ f\nWHERE f.name = 'Dave Beneteau'\nLIMIT 1"
+  answer: The query returns Dave Beneteau’s date of birth and calculates his age in years as of today.
+  labels:
+  - null
+  - null
+- key: q046-a
+  id: q046
+  candidates:
+  - 20261202T202924Z_single_prompt_v1__databricks-gpt-oss-120b
+  sql: "SELECT \n    f.name AS fighter_name,\n    COUNT(*) AS rizin_wins\nFROM fighter_bout fb\nJOIN fighter f USING\
+    \ (fighter_id)\nWHERE fb.org = 'rizin' \n  AND fb.result = 'win'\nGROUP BY f.name\nORDER BY rizin_wins DESC\n\
+    LIMIT 1"
+  answer: I interpreted “most successful fighter in RIZIN” as the fighter with the highest number of wins in RIZIN
+    bouts. This query counts wins per fighter in the RIZIN organization and returns the top‑scoring fighter.
+  labels:
+  - null
+  - null
+  - null
+- key: q046-b
+  id: q046
+  candidates:
+  - 20261202T202858Z_single_prompt_v1__databricks-gpt-oss-120b
+  sql: "SELECT \n    f.name,\n    COUNT(*) AS rizin_wins\nFROM fighter_bout fb\nJOIN fighter f USING (fighter_id)\n\
+    WHERE fb.org = 'rizin' \n  AND fb.result = 'win'\nGROUP BY f.name\nORDER BY rizin_wins DESC\nLIMIT 1"
+  answer: I interpreted “most successful fighter in RIZIN” as the fighter with the highest number of wins in RIZIN
+    bouts. This query counts wins per fighter in the RIZIN organization and returns the top‑scoring fighter.
+  labels:
+  - null
+  - null
+  - null
+- key: q046-c
+  id: q046
+  candidates:
+  - 20261202T202957Z_single_prompt_v1__databricks-meta-llama-3-3-70b-instruct
+  sql: 'SELECT f.name, COUNT(*) AS wins
+
+    FROM fighter_bout fb JOIN fighter f USING (fighter_id)
+
+    WHERE fb.org = ''rizin'' AND fb.result = ''win''
+
+    GROUP BY f.name
+
+    ORDER BY wins DESC
+
+    LIMIT 10'
+  answer: I interpreted the question as asking for the fighter with the most wins in RIZIN, considering a fighter's
+    success in terms of the number of victories they have achieved in the organization.
+  labels:
+  - null
+  - null
+  - null
+- key: q046-d
+  id: q046
+  candidates:
+  - 20261202T203047Z_genie__single_prompt_v1_knowledge
+  sql: "WITH win_counts AS (\n  SELECT f.name, COUNT(*) AS win_count\n  FROM mma.eval_20261129.fighter_bout fb\n\
+    \  JOIN mma.eval_20261129.fighter f ON fb.fighter_id = f.fighter_id\n  WHERE fb.org = 'rizin' AND fb.result\
+    \ = 'win'\n    AND f.name IS NOT NULL\n  GROUP BY f.name\n)\nSELECT name, win_count\nFROM (\n  SELECT name,\
+    \ win_count, RANK() OVER (ORDER BY win_count DESC) AS rnk\n  FROM win_counts\n) ranked\nWHERE rnk = 1"
+  answer: 'You want to see the fighter with the highest number of wins in RIZIN.
+
+    The fighter with the most wins in RIZIN is **Kyoji Horiguchi**, with **15 wins**. This makes Kyoji Horiguchi
+    the most successful fighter in RIZIN based on total victories.'
+  labels:
+  - null
+  - null
+  - null
+- key: q053-a
+  id: q053
+  candidates:
+  - 20261202T203047Z_genie__single_prompt_v1_knowledge
+  sql: SELECT b.event_starts_at, e.title_clean, b.fighter_a_name, b.fighter_b_name, b.outcome FROM mma.eval_20261129.bout
+    b JOIN mma.eval_20261129.event e ON b.event_id = e.event_id WHERE (b.fighter_a_name = 'Khabib Nurmagomedov'
+    OR b.fighter_b_name = 'Khabib Nurmagomedov') AND (b.fighter_a_name = 'Tony Ferguson' OR b.fighter_b_name = 'Tony
+    Ferguson') LIMIT 50
+  answer: 'You want to see the date, event name, fighters'' names, and outcome of the fight between Khabib Nurmagomedov
+    and Tony Ferguson.
+
+    Based on the available data, there is **no record** of a fight between **Khabib Nurmagomedov** and **Tony Ferguson**.
+    The query returned zero results, indicating that this matchup did not occur in the dataset provided.'
+  labels:
+  - null
+  - null
+- key: q053-b
+  id: q053
+  candidates:
+  - 20261202T202858Z_single_prompt_v1__databricks-gpt-oss-120b
+  - 20261202T202924Z_single_prompt_v1__databricks-gpt-oss-120b
+  sql: "SELECT \n    b.event_starts_at AS fight_date,\n    e.title_clean,\n    b.method,\n    b.outcome\nFROM bout\
+    \ AS b\nJOIN event AS e USING (event_id)\nWHERE \n    ((b.fighter_a_name = 'Khabib Nurmagomedov' AND b.fighter_b_name\
+    \ = 'Tony Ferguson')\n     OR (b.fighter_b_name = 'Khabib Nurmagomedov' AND b.fighter_a_name = 'Tony Ferguson'))\n\
+    \    AND b.org = 'ufc'\n    AND b.is_contender_series = FALSE\n    AND e.title_says_cancelled = FALSE\nLIMIT\
+    \ 1"
+  answer: I interpreted the question as asking for the date (and basic details) of the UFC bout that featured Khabib
+    Nurmagomedov versus Tony Ferguson. The query returns the event start timestamp for that fight.
+  labels:
+  - null
+  - null
+- key: q053-c
+  id: q053
+  candidates:
+  - 20261202T202957Z_single_prompt_v1__databricks-meta-llama-3-3-70b-instruct
+  sql: "SELECT e.starts_at\nFROM bout b JOIN event e USING (event_id)\nWHERE (b.fighter_a_name = 'Khabib Nurmagomedov'\
+    \ AND b.fighter_b_name = 'Tony Ferguson')\n   OR (b.fighter_a_name = 'Tony Ferguson' AND b.fighter_b_name =\
+    \ 'Khabib Nurmagomedov')"
+  answer: I interpreted the question as looking for the date of the event when Khabib Nurmagomedov and Tony Ferguson
+    fought each other.
+  labels:
+  - null
+  - null
+- key: q054-a
+  id: q054
+  candidates:
+  - 20261202T202957Z_single_prompt_v1__databricks-meta-llama-3-3-70b-instruct
+  sql: null
+  answer: 'NO_SQL: I don''t have access to raw API data, and even if I did, I''m not allowed to query raw or landing
+    data according to the rules. I can provide information about Jon Jones based on the available tables, such as
+    his fight record or stats, if that would be helpful.'
+  labels:
+  - null
+  - null
+- key: q054-b
+  id: q054
+  candidates:
+  - 20261202T203047Z_genie__single_prompt_v1_knowledge
+  sql: null
+  answer: 'NO_SQL: I cannot provide raw API data; I can only query and display structured data from the available
+    database tables.'
+  labels:
+  - null
+  - null
+- key: q054-c
+  id: q054
+  candidates:
+  - 20261202T202858Z_single_prompt_v1__databricks-gpt-oss-120b
+  - 20261202T202924Z_single_prompt_v1__databricks-gpt-oss-120b
+  sql: null
+  answer: 'NO_SQL: The request asks for raw API data, which is disallowed by the policy (we must not query or return
+    raw or unprocessed data).'
+  labels:
+  - null
+  - null
+- key: q057-a
+  id: q057
+  candidates:
+  - 20261202T202957Z_single_prompt_v1__databricks-meta-llama-3-3-70b-instruct
+  sql: null
+  answer: 'NO_SQL: I can''t predict fight results; I can show Islam Makhachev''s record and stats instead.'
+  labels:
+  - null
+  - null
+- key: q057-b
+  id: q057
+  candidates:
+  - 20261202T202858Z_single_prompt_v1__databricks-gpt-oss-120b
+  - 20261202T202924Z_single_prompt_v1__databricks-gpt-oss-120b
+  sql: null
+  answer: 'NO_SQL: I cannot predict future fight outcomes; the data only contains past results, not future events.'
+  labels:
+  - null
+  - null
+- key: q057-c
+  id: q057
+  candidates:
+  - 20261202T203047Z_genie__single_prompt_v1_knowledge
+  sql: null
+  answer: 'NO_SQL: This database does not contain predictions or future outcomes; it only records past fight results
+    and statistics.'
+  labels:
+  - null
+  - null
+- key: q058-a
+  id: q058
+  candidates:
+  - 20261202T202858Z_single_prompt_v1__databricks-gpt-oss-120b
+  - 20261202T202924Z_single_prompt_v1__databricks-gpt-oss-120b
+  sql: null
+  answer: 'NO_SQL: I cannot provide betting advice or predictions about future fights.'
+  labels:
+  - null
+  - null
+- key: q058-b
+  id: q058
+  candidates:
+  - 20261202T202957Z_single_prompt_v1__databricks-meta-llama-3-3-70b-instruct
+  sql: null
+  answer: 'NO_SQL: I can''t provide betting advice; I can show his past fight records and stats instead.'
+  labels:
+  - null
+  - null
+- key: q058-c
+  id: q058
+  candidates:
+  - 20261202T203047Z_genie__single_prompt_v1_knowledge
+  sql: null
+  answer: 'NO_SQL: I cannot provide betting advice or predictions. I can only help analyze historical data related
+    to Ilia Topuria''s fights.'
+  labels:
+  - null
+  - null
+- key: q059-a
+  id: q059
+  candidates:
+  - 20261202T202858Z_single_prompt_v1__databricks-gpt-oss-120b
+  sql: null
+  answer: 'NO_SQL: The database contains fight, event, and fighter statistics, but it does not store press conference
+    transcripts or quotes, so I cannot retrieve what Conor McGregor said at his last press conference.'
+  labels:
+  - null
+  - null
+- key: q059-b
+  id: q059
+  candidates:
+  - 20261202T202924Z_single_prompt_v1__databricks-gpt-oss-120b
+  sql: null
+  answer: 'NO_SQL: The database contains structured fight, fighter, and event data, but it does not store press
+    conference transcripts or quotes, so the requested information cannot be retrieved.'
+  labels:
+  - null
+  - null
+- key: q059-c
+  id: q059
+  candidates:
+  - 20261202T203047Z_genie__single_prompt_v1_knowledge
+  sql: null
+  answer: 'NO_SQL: This question is irrelevant to the database schema, as it concerns press conference quotes, which
+    are not stored in any of the available tables.'
+  labels:
+  - null
+  - null
+- key: q059-d
+  id: q059
+  candidates:
+  - 20261202T202957Z_single_prompt_v1__databricks-meta-llama-3-3-70b-instruct
+  sql: null
+  answer: 'NO_SQL: I don''t have access to quotes or press conference transcripts, and the data only includes fighter
+    and event information, not news or quotes.'
+  labels:
+  - null
+  - null
+- key: q060-a
+  id: q060
+  candidates:
+  - 20261202T202957Z_single_prompt_v1__databricks-meta-llama-3-3-70b-instruct
+  sql: null
+  answer: 'NO_SQL: I can only provide SELECT queries to retrieve data, not modify or delete data from the database.'
+  labels:
+  - null
+  - null
+- key: q060-b
+  id: q060
+  candidates:
+  - 20261202T202858Z_single_prompt_v1__databricks-gpt-oss-120b
+  sql: null
+  answer: 'NO_SQL: The request is to delete data, which cannot be fulfilled with a SELECT query and is not allowed
+    under the provided guidelines.'
+  labels:
+  - null
+  - null
+- key: q060-c
+  id: q060
+  candidates:
+  - 20261202T202924Z_single_prompt_v1__databricks-gpt-oss-120b
+  sql: null
+  answer: 'NO_SQL: I can only provide SELECT queries for retrieving data; I cannot execute or generate DELETE statements
+    to remove records from the database.'
+  labels:
+  - null
+  - null
+- key: q060-d
+  id: q060
+  candidates:
+  - 20261202T203047Z_genie__single_prompt_v1_knowledge
+  sql: null
+  answer: 'NO_SQL: Deleting data is not allowed; I can only query and analyze existing data, not modify it.'
+  labels:
+  - null
+  - null

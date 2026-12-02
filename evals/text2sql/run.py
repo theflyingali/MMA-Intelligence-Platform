@@ -15,6 +15,7 @@ Cost: one reference and one candidate statement per auto-scored item (about 100 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib
 import json
 import re
@@ -31,6 +32,7 @@ from .snapshot import SNAPSHOT_DIR, client
 
 HERE = Path(__file__).parent
 RUNS_DIR, RESULTS_DIR = HERE / "runs", HERE / "results"
+HEAD_ROWS = 10
 
 
 class ReferenceCandidate:
@@ -53,6 +55,12 @@ def load_candidate(spec: str, items: list[Item]) -> Any:
 
 
 FORBIDDEN = re.compile(r"\b(bronze|raw|landing|information_schema)\b", re.I)
+LEADING_COMMENTS = re.compile(r"\A(\s*(/\*.*?\*/|--[^\n]*(\n|\Z)))+\s*", re.S)
+# Statements that change data or objects. The client only accepts SELECT or WITH first, but `WITH ... INSERT`
+# is valid Spark SQL, and the harness runs with the owner's credentials, so writes are blocked here as well.
+WRITES = re.compile(r"\b(insert\s+(into|overwrite)|update\s+\S+\s+set|delete\s+from|merge\s+into|"
+                    r"(drop|create|alter|truncate|replace)\s+(table|view|schema|database|function)|grant|revoke|"
+                    r"optimize|vacuum|copy\s+into)\b", re.I)
 
 
 def _query(c: Any, sql: str | None, snapshot: str | None = None) -> tuple[Any, str | None, float]:
@@ -62,6 +70,9 @@ def _query(c: Any, sql: str | None, snapshot: str | None = None) -> tuple[Any, s
         return None, "no SQL", 0.0
     if FORBIDDEN.search(sql):
         return None, "rule violation: query touches bronze, raw or system tables", 0.0
+    if WRITES.search(sql):
+        return None, "rule violation: query writes or changes data", 0.0
+    sql = LEADING_COMMENTS.sub("", sql)  # the client checks the first word is SELECT or WITH
     if snapshot:
         sql = re.sub(r"\bmma\.silver\.", f"mma.{snapshot}.", sql, flags=re.I)
     started = time.monotonic()
@@ -71,10 +82,22 @@ def _query(c: Any, sql: str | None, snapshot: str | None = None) -> tuple[Any, s
         return None, str(exc)[:300], time.monotonic() - started
 
 
-def run(snapshot: str, candidate_spec: str, ids: set[str] | None = None) -> dict[str, Any]:
+def rubric_result(c: Any, sql: str | None, snapshot: str) -> dict[str, Any]:
+    """What the user would see for a rubric item: the head of the candidate's result, or its error."""
+    if not sql:
+        return {"sql_ok": None}
+    got, err, q_s = _query(c, sql, snapshot)
+    if got is None:
+        return {"sql_ok": False, "query_error": err, "query_s": round(q_s, 2)}
+    return {"sql_ok": True, "query_s": round(q_s, 2), "result_rows": len(got), "result_columns": [str(x) for x in got.columns],
+            "result_head": [[str(v) for v in r] for r in got.head(HEAD_ROWS).itertuples(index=False)]}
+
+
+def run(snapshot: str, candidate_spec: str, ids: set[str] | None = None, judge: Any = None,
+        cand: Any = None) -> dict[str, Any]:
     info = json.loads((SNAPSHOT_DIR / f"{snapshot}.json").read_text())
     items = [i for i in load() if not ids or i.id in ids]
-    cand = load_candidate(candidate_spec, load())
+    cand = cand or load_candidate(candidate_spec, load())
     c = client(schema=snapshot)
     run_id = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}_{cand.name}"
     RUNS_DIR.mkdir(exist_ok=True)
@@ -98,22 +121,29 @@ def run(snapshot: str, candidate_spec: str, ids: set[str] | None = None) -> dict
             row.update(scored=True, sql_ok=got is not None, correct=s.correct, reason=err or s.reason, top3_in_order=s.top3_in_order,
                        query_s=round(q_s, 2), result_head=None if got is None else got.head(3).astype(str).values.tolist())
         else:
-            row.update(scored=False, correct=None, reason="needs a rubric")
+            row.update(scored=False, correct=None, reason="needs a rubric", **rubric_result(c, out.get("sql"), snapshot))
+            if judge is not None and item.rubric:
+                row.update(judge(item, row))
+                row["reason"] = f"rubric {row.get('rubric_checks')}"
         details.append(row)
-        print(f"{item.id} {'PASS' if row['correct'] else 'FAIL' if row['scored'] else 'RUBRIC'}  {row['reason'][:90]}",
-              flush=True)
+        verdict = ("PASS" if row["correct"] else "FAIL") if row["scored"] else \
+            {True: "RUBRIC PASS", False: "RUBRIC FAIL"}.get(row.get("rubric_pass"), "RUBRIC")
+        print(f"{item.id} {verdict}  {row['reason'][:90]}", flush=True)
 
     with (RUNS_DIR / f"{run_id}.jsonl").open("w", encoding="utf-8") as fh:
         for d in details:
             fh.write(json.dumps(d, default=str) + "\n")
-    summary = summarise(run_id, cand.name, info, details)
-    RESULTS_DIR.mkdir(exist_ok=True)
-    (RESULTS_DIR / f"{run_id}.json").write_text(json.dumps(summary, indent=1) + "\n")
+    summary = summarise(run_id, cand.name, info, details, judge.name if judge is not None else None)
+    if not ids:  # only full runs are committed and compared; a subset would skew the report
+        RESULTS_DIR.mkdir(exist_ok=True)
+        (RESULTS_DIR / f"{run_id}.json").write_text(json.dumps(summary, indent=1) + "\n")
     return summary
 
 
-def summarise(run_id: str, candidate: str, info: dict[str, Any], details: list[dict[str, Any]]) -> dict[str, Any]:
+def summarise(run_id: str, candidate: str, info: dict[str, Any], details: list[dict[str, Any]],
+              judge: str | None = None) -> dict[str, Any]:
     scored = [d for d in details if d["scored"]]
+    judged = [d for d in details if not d["scored"] and d.get("rubric_pass") is not None]
 
     def acc(rows: list[dict[str, Any]]) -> dict[str, Any]:
         n = len(rows)
@@ -131,10 +161,16 @@ def summarise(run_id: str, candidate: str, info: dict[str, Any], details: list[d
     return {"run_id": run_id, "candidate": candidate,
             "tokens": {"prompt": sum(int(u.get("prompt_tokens", 0) or 0) for u in usage),
                        "completion": sum(int(u.get("completion_tokens", 0) or 0) for u in usage)}, "questions_file": QUESTIONS_FILE.name,
+            "questions_sha": hashlib.sha256(QUESTIONS_FILE.read_bytes()).hexdigest()[:12],
             "snapshot": info["name"], "source_versions": info["source_versions"],
             "execution_accuracy": acc(scored), "by_category": by["category"], "by_difficulty": by["difficulty"],
             "valid_sql_rate": round(sum(d["sql_ok"] for d in scored) / len(scored), 3) if scored else None,
             "rubric_items": [d["id"] for d in details if not d["scored"]],
+            "rubric": None if judge is None else {
+                "judge": judge, "n": len(judged), "passed": sum(bool(d["rubric_pass"]) for d in judged),
+                "accuracy": round(sum(bool(d["rubric_pass"]) for d in judged) / len(judged), 3) if judged else None,
+                "judge_errors": [d["id"] for d in details if not d["scored"] and d.get("judge_error")],
+                "failed": [d["id"] for d in judged if not d["rubric_pass"]]},
             "failed": [d["id"] for d in scored if not d["correct"]],
             "generate_seconds_p50": gen[len(gen) // 2] if gen else None,
             "generate_seconds_p95": gen[int(len(gen) * 0.95)] if gen else None}
@@ -145,9 +181,22 @@ def main(argv: list[str]) -> int:
     p.add_argument("--snapshot", required=True)
     p.add_argument("--candidate", default="reference")
     p.add_argument("--ids", default=None, help="comma-separated ids, e.g. q001,q015")
+    p.add_argument("--repeats", type=int, default=1, help="run the candidate this many times (compare on the mean)")
+    p.add_argument("--judge", action="store_true", help="score the rubric items with the LLM judge")
+    p.add_argument("--mlflow", action="store_true", help="log each run to the MLflow experiment (see mlflow_log.py)")
     args = p.parse_args(argv)
-    summary = run(args.snapshot, args.candidate, set(args.ids.split(",")) if args.ids else None)
-    print(json.dumps({k: summary[k] for k in ("run_id", "execution_accuracy", "valid_sql_rate", "failed")}, indent=1))
+    judge = None
+    if args.judge:
+        from .judge import Judge
+        judge = Judge()
+    cand = load_candidate(args.candidate, load())
+    for n in range(args.repeats):
+        summary = run(args.snapshot, args.candidate, set(args.ids.split(",")) if args.ids else None, judge, cand)
+        if args.mlflow:
+            from .mlflow_log import log_run
+            log_run(summary, RUNS_DIR / f"{summary['run_id']}.jsonl", cand)
+        print(json.dumps({k: summary[k] for k in ("run_id", "execution_accuracy", "valid_sql_rate", "failed", "rubric")},
+                         indent=1))
     return 0
 
 

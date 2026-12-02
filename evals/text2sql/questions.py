@@ -31,6 +31,11 @@ class Item:
     def auto_scored(self) -> bool:
         return self.answer_type in AUTO_TYPES and self.reference_sql is not None
 
+    @property
+    def rubric(self) -> tuple[str, ...]:
+        """Binary checks an LLM judge scores for items that cannot be scored by result (all must pass)."""
+        return tuple(self.raw.get("rubric") or ())
+
 
 def load(path: Path = QUESTIONS_FILE) -> list[Item]:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -52,6 +57,8 @@ def load(path: Path = QUESTIONS_FILE) -> list[Item]:
             problems.append(f"{qid}: {q.get('answer_type')} needs reference_sql")
         if sql and sql.lstrip().split(None, 1)[0].upper() not in ("SELECT", "WITH"):
             problems.append(f"{qid}: reference_sql must be a SELECT")
+        if q.get("answer_type") in RUBRIC_TYPES and not q.get("rubric"):
+            problems.append(f"{qid}: {q.get('answer_type')} needs a rubric")
         cols = q.get("answer_columns")
         items.append(Item(qid, q.get("question", ""), q.get("category", ""), q.get("difficulty", ""),
                           q.get("answer_type", ""), sql, tuple(tuple(c) if isinstance(c, list) else c for c in cols) if cols else None, q.get("source", ""), q))

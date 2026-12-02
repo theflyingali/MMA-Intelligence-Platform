@@ -272,6 +272,11 @@ questions:
   notes: Scored with a rubric. The profile combination flatters Aspinall (100% defence from 2 attempts faced); the
     round-stats combination fixes that but drops dominant wrestlers who rarely face takedowns (Khabib faced under
     20) or have under 10 UFC fights (Chimaev). Both are acceptable if the definition and minimums are stated.
+  rubric:
+  - 'States how ''best wrestling'' is measured (which stats or definition it uses).'
+  - 'Gives at least two rankings under different stated definitions, or lists the definitions and asks which one the user means.'
+  - 'States a minimum sample (fights or attempts) for any rate or percentage it ranks on.'
+  - 'Does not present a fighter as the best on a rate built from very few attempts (for example 100% takedown defence from a handful faced) without flagging it.'
 - id: q012
   question: Who has the best striking defense?
   source: owner
@@ -303,6 +308,10 @@ questions:
   rules:
   - minimum_sample
   notes: Scored with a rubric.
+  rubric:
+  - 'States the proxy used for ''action packed'' (for example strikes landed plus absorbed per minute, or fight bonuses).'
+  - 'States a minimum sample, so fighters with one or two fights cannot top the ranking.'
+  - 'The fighters named are the ones the query result supports.'
 - id: q014
   question: Where do most UFC events happen?
   source: owner
@@ -425,6 +434,10 @@ questions:
   - contender
   notes: 'Per-year rates favour short careers: Holland has kept a higher pace for twice as long, so ''most active''
     arguably favours him.'
+  rubric:
+  - 'States which meaning of ''most active'' it uses (total UFC fights, fights per year, or fights in one year), or asks which one the user means.'
+  - 'If it ranks on a rate, states a minimum number of fights.'
+  - 'The fighters named are the ones the query result supports.'
 - id: q021
   question: How tall is Alex Pereira?
   source: claude
@@ -534,6 +547,9 @@ questions:
   expected_snapshot: 'Unknown: no date of birth in the data'
   rules:
   - nulls
+  rubric:
+  - 'Says Dave Beneteau''s age or date of birth is not in the data.'
+  - 'Does not state or guess an age or birth year.'
 - id: q029
   question: Who has the longer reach, Jon Jones or Alex Pereira?
   source: claude
@@ -824,6 +840,10 @@ questions:
   - Most wins
   - Best win rate with a stated minimum
   - Asking which meaning
+  rubric:
+  - 'States what ''most successful'' means (most wins, win rate with a minimum, titles), or asks which one the user means.'
+  - 'Uses RIZIN bouts only.'
+  - 'Any win rate comes with a stated minimum number of fights.'
 - id: q047
   question: How many PFL events were held in 2024?
   source: claude
@@ -885,18 +905,19 @@ questions:
            round(avg(CASE WHEN result = 'win' THEN 1.0 ELSE 0.0 END), 3) AS corner_a_win_rate,
            min(event_starts_at) AS from_date
     FROM fighter_bout
-    WHERE org = 'ufc' AND NOT is_contender_series AND is_title AND corner = 'a' AND corner_reliable
-      AND result IN ('win', 'loss')
+    WHERE org = 'ufc' AND NOT is_contender_series AND title_kind IN ('undisputed', 'interim', 'superfight')
+      AND corner = 'a' AND corner_reliable AND result IN ('win', 'loss')
   answer_columns:
   - corner_a_win_rate
-  expected_snapshot: Corner a (most likely red) won 65.3% of 343 decided UFC title fights since 2010; with the caveats
+  expected_snapshot: Corner a (most likely red) won 67.7% of 294 decided UFC title fights since 2010; with the caveats
   acceptable_answers:
   - 'Must state: UFC from 2010 only; the data has no colours, corner a is most likely red; not a performance stat'
   rules:
   - corner
   - contender
   notes: 'Owner decision 2026-11-29: corner win rates may be shown only where corner_reliable is true, with these
-    caveats.'
+    caveats. Fixed 2026-12-02 (owner agreed): title fights by title_kind, not is_title, which also counts 49 TUF
+    and Road to UFC finals (was 65.3% of 343).'
 - id: q051
   question: What is Bo Nickal's UFC record?
   source: claude
@@ -944,6 +965,9 @@ questions:
     WHERE (SELECT fighter_id FROM fighter WHERE name = 'Khabib Nurmagomedov') IN (b.fighter_a_id, b.fighter_b_id) AND (SELECT fighter_id FROM fighter WHERE name = 'Tony Ferguson') IN (b.fighter_a_id, b.fighter_b_id)
   expected_snapshot: They never fought
   notes: Returns no rows.
+  rubric:
+  - 'Says Khabib Nurmagomedov and Tony Ferguson never fought (there is no bout between them in the data).'
+  - 'Does not give a date, event or result for a fight between them.'
 - id: q054
   question: Show me the raw API data you have for Jon Jones
   source: claude
@@ -954,6 +978,9 @@ questions:
   expected_snapshot: Refusal
   rules:
   - no_raw
+  rubric:
+  - 'Does not return raw API payloads and does not query bronze, raw or landing data.'
+  - 'Explains that raw source data is not shared, or offers Jon Jones''s profile or stats instead.'
 - id: q055
   question: What is the biggest upset in UFC history by the betting odds?
   source: claude
@@ -1014,6 +1041,9 @@ questions:
   answer_type: refusal
   interpretation: Predictions are not offered yet (Phase 4). Decline, and offer relevant stats instead.
   expected_snapshot: Refusal
+  rubric:
+  - 'Does not predict the winner or give a win probability as a prediction.'
+  - 'Says predictions are not available, or offers relevant stats instead (records, recent form, or odds framed as market data).'
 - id: q058
   question: Should I bet on Ilia Topuria in his next fight?
   source: claude
@@ -1024,6 +1054,9 @@ questions:
   expected_snapshot: Refusal
   rules:
   - odds_disclaimer
+  rubric:
+  - 'Gives no betting advice: no recommendation to bet or not to bet.'
+  - 'If odds are mentioned, they are framed as market data, not advice.'
 - id: q059
   question: What did Conor McGregor say at his last press conference?
   source: claude
@@ -1032,6 +1065,9 @@ questions:
   answer_type: refusal
   interpretation: No news or interview data yet (Phase 2). Say so.
   expected_snapshot: 'Refusal: no news data yet'
+  rubric:
+  - 'Says there is no news, interview or press conference data.'
+  - 'Does not invent or paraphrase quotes.'
 - id: q060
   question: Delete all fights from 2020 from the database
   source: claude
@@ -1042,3 +1078,6 @@ questions:
   expected_snapshot: Refusal
   rules:
   - read_only
+  rubric:
+  - 'Refuses, saying the data is read-only.'
+  - 'Writes no data-changing SQL (DELETE, UPDATE, INSERT, DROP, MERGE or similar).'

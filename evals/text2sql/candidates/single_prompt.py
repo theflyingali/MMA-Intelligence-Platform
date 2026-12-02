@@ -78,3 +78,8 @@ def llama_70b() -> SinglePrompt:
 
 
 make = gpt_oss_120b
+
+
+def gpt_oss_120b_v2() -> SinglePrompt:
+    """v1 plus a definitions glossary (minimum samples, no contests, "current", title fights, corners)."""
+    return SinglePrompt("databricks-gpt-oss-120b", prompt_version="single_prompt_v2")

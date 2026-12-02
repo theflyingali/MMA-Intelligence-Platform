@@ -32,3 +32,6 @@ app/.streamlit/secrets.toml
 
 # Eval run details hold query results; only score summaries (results/) are committed
 evals/text2sql/runs/
+
+# Labelling sheet shows query results
+evals/text2sql/labels/sheet.md
