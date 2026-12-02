@@ -4,3 +4,4 @@ databricks-sdk>=0.40
 python-dotenv>=1.0
 pytest>=8.0
 pyyaml>=6.0
+mlflow-skinny>=3.0  # evals/text2sql/mlflow_log.py (only with --mlflow)
