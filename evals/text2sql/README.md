@@ -2,6 +2,9 @@
 
 Design and metrics: `docs/text2sql-eval-design.md`. Eval set: `questions.yaml` (60 items: 49 scored by
 result, 11 need a rubric: refusals, clarifications and judgement questions).
+Held-out set: `questions_holdout.yaml` (12 items), never used to write or tune prompts; run it only on a frozen
+prompt with `--questions questions_holdout.yaml`. Saved runs can be scored again after a reference changes with
+`--rescore <run ids> --ids <items>` (no new model calls).
 
 | File | What it does |
 |---|---|
