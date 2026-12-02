@@ -93,11 +93,44 @@ def rubric_result(c: Any, sql: str | None, snapshot: str) -> dict[str, Any]:
             "result_head": [[str(v) for v in r] for r in got.head(HEAD_ROWS).itertuples(index=False)]}
 
 
+def auto_score(c: Any, item: Item, sql: str | None, snapshot: str) -> dict[str, Any]:
+    ref, ref_err, _ = _query(c, item.reference_sql)
+    if ref_err:
+        raise RuntimeError(f"{item.id}: reference SQL failed on {snapshot}: {ref_err}")
+    got, err, q_s = _query(c, sql, snapshot)
+    s = score(item.answer_type, ref, got, item.answer_columns)
+    return {"scored": True, "sql_ok": got is not None, "correct": s.correct, "reason": err or s.reason,
+            "top3_in_order": s.top3_in_order, "query_s": round(q_s, 2),
+            "result_head": None if got is None else got.head(3).astype(str).values.tolist()}
+
+
+def rescore(run_ids: list[str], ids: set[str]) -> None:
+    """Score saved runs again on items whose reference changed, from the SQL each candidate already wrote
+    (no new model calls). The summary then records the current eval set version."""
+    for run_id in run_ids:
+        details_file, summary_file = RUNS_DIR / f"{run_id}.jsonl", RESULTS_DIR / f"{run_id}.json"
+        details = [json.loads(line) for line in details_file.read_text(encoding="utf-8").splitlines() if line]
+        old = json.loads(summary_file.read_text())
+        questions_file = HERE / old.get("questions_file", QUESTIONS_FILE.name)
+        items = {i.id: i for i in load(questions_file)}
+        c = client(schema=old["snapshot"])
+        for row in details:
+            if row["id"] in ids and items[row["id"]].auto_scored:
+                before = row.get("correct")
+                row.update(auto_score(c, items[row["id"]], row.get("sql"), old["snapshot"]))
+                print(f"{run_id} {row['id']}: {before} -> {row['correct']}", flush=True)
+        details_file.write_text("".join(json.dumps(d, default=str) + "\n" for d in details), encoding="utf-8")
+        info = {"name": old["snapshot"], "source_versions": old["source_versions"]}
+        new = summarise(run_id, old["candidate"], info, details, questions_file=questions_file)
+        summary_file.write_text(json.dumps({**new, "tokens": old["tokens"], "rubric": old.get("rubric"),
+                                            "rescored": sorted(ids)}, indent=1) + "\n")
+
+
 def run(snapshot: str, candidate_spec: str, ids: set[str] | None = None, judge: Any = None,
-        cand: Any = None) -> dict[str, Any]:
+        cand: Any = None, questions_file: Path = QUESTIONS_FILE) -> dict[str, Any]:
     info = json.loads((SNAPSHOT_DIR / f"{snapshot}.json").read_text())
-    items = [i for i in load() if not ids or i.id in ids]
-    cand = cand or load_candidate(candidate_spec, load())
+    items = [i for i in load(questions_file) if not ids or i.id in ids]
+    cand = cand or load_candidate(candidate_spec, items)
     c = client(schema=snapshot)
     run_id = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}_{cand.name}"
     RUNS_DIR.mkdir(exist_ok=True)
@@ -113,13 +146,7 @@ def run(snapshot: str, candidate_spec: str, ids: set[str] | None = None, judge: 
                                "answer_type": item.answer_type, "sql": out.get("sql"), "answer": out.get("answer"), "usage": out.get("usage"),
                                "generate_s": round(gen_s, 2)}
         if item.auto_scored:
-            ref, ref_err, _ = _query(c, item.reference_sql)
-            if ref_err:
-                raise RuntimeError(f"{item.id}: reference SQL failed on {snapshot}: {ref_err}")
-            got, err, q_s = _query(c, out.get("sql"), snapshot)
-            s = score(item.answer_type, ref, got, item.answer_columns)
-            row.update(scored=True, sql_ok=got is not None, correct=s.correct, reason=err or s.reason, top3_in_order=s.top3_in_order,
-                       query_s=round(q_s, 2), result_head=None if got is None else got.head(3).astype(str).values.tolist())
+            row.update(auto_score(c, item, out.get("sql"), snapshot))
         else:
             row.update(scored=False, correct=None, reason="needs a rubric", **rubric_result(c, out.get("sql"), snapshot))
             if judge is not None and item.rubric:
@@ -133,7 +160,7 @@ def run(snapshot: str, candidate_spec: str, ids: set[str] | None = None, judge: 
     with (RUNS_DIR / f"{run_id}.jsonl").open("w", encoding="utf-8") as fh:
         for d in details:
             fh.write(json.dumps(d, default=str) + "\n")
-    summary = summarise(run_id, cand.name, info, details, judge.name if judge is not None else None)
+    summary = summarise(run_id, cand.name, info, details, judge.name if judge is not None else None, questions_file)
     if not ids:  # only full runs are committed and compared; a subset would skew the report
         RESULTS_DIR.mkdir(exist_ok=True)
         (RESULTS_DIR / f"{run_id}.json").write_text(json.dumps(summary, indent=1) + "\n")
@@ -141,7 +168,7 @@ def run(snapshot: str, candidate_spec: str, ids: set[str] | None = None, judge: 
 
 
 def summarise(run_id: str, candidate: str, info: dict[str, Any], details: list[dict[str, Any]],
-              judge: str | None = None) -> dict[str, Any]:
+              judge: str | None = None, questions_file: Path = QUESTIONS_FILE) -> dict[str, Any]:
     scored = [d for d in details if d["scored"]]
     judged = [d for d in details if not d["scored"] and d.get("rubric_pass") is not None]
 
@@ -160,8 +187,8 @@ def summarise(run_id: str, candidate: str, info: dict[str, Any], details: list[d
     usage = [d.get("usage") or {} for d in details]
     return {"run_id": run_id, "candidate": candidate,
             "tokens": {"prompt": sum(int(u.get("prompt_tokens", 0) or 0) for u in usage),
-                       "completion": sum(int(u.get("completion_tokens", 0) or 0) for u in usage)}, "questions_file": QUESTIONS_FILE.name,
-            "questions_sha": hashlib.sha256(QUESTIONS_FILE.read_bytes()).hexdigest()[:12],
+                       "completion": sum(int(u.get("completion_tokens", 0) or 0) for u in usage)}, "questions_file": questions_file.name,
+            "questions_sha": hashlib.sha256(questions_file.read_bytes()).hexdigest()[:12],
             "snapshot": info["name"], "source_versions": info["source_versions"],
             "execution_accuracy": acc(scored), "by_category": by["category"], "by_difficulty": by["difficulty"],
             "valid_sql_rate": round(sum(d["sql_ok"] for d in scored) / len(scored), 3) if scored else None,
@@ -184,14 +211,22 @@ def main(argv: list[str]) -> int:
     p.add_argument("--repeats", type=int, default=1, help="run the candidate this many times (compare on the mean)")
     p.add_argument("--judge", action="store_true", help="score the rubric items with the LLM judge")
     p.add_argument("--mlflow", action="store_true", help="log each run to the MLflow experiment (see mlflow_log.py)")
+    p.add_argument("--questions", default=QUESTIONS_FILE.name,
+                   help="eval set file in this folder, e.g. questions_holdout.yaml (held out: frozen prompts only)")
+    p.add_argument("--rescore", default=None, help="comma-separated saved run ids to score again on --ids")
     args = p.parse_args(argv)
+    if args.rescore:
+        rescore(args.rescore.split(","), set(args.ids.split(",")))
+        return 0
     judge = None
     if args.judge:
         from .judge import Judge
         judge = Judge()
-    cand = load_candidate(args.candidate, load())
+    questions_file = HERE / args.questions
+    cand = load_candidate(args.candidate, load(questions_file))
     for n in range(args.repeats):
-        summary = run(args.snapshot, args.candidate, set(args.ids.split(",")) if args.ids else None, judge, cand)
+        summary = run(args.snapshot, args.candidate, set(args.ids.split(",")) if args.ids else None, judge, cand,
+                      questions_file)
         if args.mlflow:
             from .mlflow_log import log_run
             log_run(summary, RUNS_DIR / f"{summary['run_id']}.jsonl", cand)

@@ -83,3 +83,9 @@ make = gpt_oss_120b
 def gpt_oss_120b_v2() -> SinglePrompt:
     """v1 plus a definitions glossary (minimum samples, no contests, "current", title fights, corners)."""
     return SinglePrompt("databricks-gpt-oss-120b", prompt_version="single_prompt_v2")
+
+
+def gpt_oss_120b_v3() -> SinglePrompt:
+    """v2 with the glossary refined: minimums for rates only, takedown shares only from round stats,
+    "currently" covers streaks, win rates over decided bouts."""
+    return SinglePrompt("databricks-gpt-oss-120b", prompt_version="single_prompt_v3")

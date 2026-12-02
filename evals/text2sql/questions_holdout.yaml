@@ -1,0 +1,206 @@
+# Held-out Text2SQL questions (2026-12-02). Never used to write or tune prompts: run a candidate on them only
+# after its prompt is frozen, and compare with the main set to see whether a gain generalises.
+version: 1
+questions:
+- id: h01
+  question: Who has the best takedown accuracy in the UFC?
+  source: claude
+  category: ranking
+  difficulty: medium
+  answer_type: ordered_list
+  interpretation: Official UFC; accuracy from round stats, at least 20 takedown attempts (profile shares rest on
+    too few).
+  reference_sql: |
+    WITH t AS (
+      SELECT fb.fighter_id, sum(r.takedowns_attempted) AS attempts, sum(r.takedowns_landed) AS landed
+      FROM fighter_bout fb JOIN round_stats r ON r.fight_id = fb.bout_id AND r.fighter_id = fb.fighter_id
+      WHERE fb.org = 'ufc' AND NOT fb.is_contender_series GROUP BY 1)
+    SELECT f.name, attempts, landed, round(landed / attempts, 3) AS td_accuracy
+    FROM t JOIN fighter f USING (fighter_id) WHERE attempts >= 20 ORDER BY td_accuracy DESC, attempts DESC LIMIT 5
+  answer_columns:
+  - name
+  expected_snapshot: Nordine Taleb, 16 of 21 (76.2%), with at least 20 attempts
+  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+- id: h02
+  question: Which active UFC fighter has the most UFC wins?
+  source: claude
+  category: ranking
+  difficulty: medium
+  answer_type: ordered_list
+  interpretation: Active = fought in the last 18 months with the latest bout in the official UFC; wins in official
+    UFC bouts.
+  reference_sql: |
+    WITH cur AS (SELECT fighter_id FROM fighter_bout WHERE result <> 'no_contest' GROUP BY 1
+      HAVING max_by(org, event_starts_at) = 'ufc' AND NOT max_by(is_contender_series, event_starts_at)
+         AND max(event_starts_at) >= add_months(current_date(), -18))
+    SELECT f.name, count_if(fb.result = 'win') AS ufc_wins FROM fighter_bout fb JOIN cur USING (fighter_id) JOIN fighter f USING (fighter_id)
+    WHERE fb.org = 'ufc' AND NOT fb.is_contender_series GROUP BY f.name ORDER BY ufc_wins DESC LIMIT 5
+  answer_columns:
+  - name
+  - ufc_wins
+  expected_snapshot: Jim Miller, 28
+  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+- id: h03
+  question: What share of UFC heavyweight fights end by knockout?
+  source: claude
+  category: aggregate
+  difficulty: easy
+  answer_type: number
+  interpretation: Share of decided official UFC heavyweight bouts won by KO/TKO.
+  reference_sql: |
+    SELECT count(*) AS decided_bouts,
+      round(avg(CASE WHEN method_normalized = 'ko_tko' THEN 1.0 ELSE 0.0 END), 3) AS ko_share
+    FROM bout WHERE org = 'ufc' AND NOT is_contender_series AND division_slug = 'heavyweight' AND outcome IN ('a_win', 'b_win')
+  answer_columns:
+  - ko_share
+  expected_snapshot: 52.7% of 783 decided bouts
+  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+- id: h04
+  question: Who has the longest win streak in the PFL?
+  source: claude
+  category: aggregate
+  difficulty: hard
+  answer_type: ordered_list
+  interpretation: PFL bouts only; losses and draws break a streak, no contests are skipped; all time, not only current.
+  reference_sql: |
+    WITH s AS (
+      SELECT fighter_id, event_starts_at, result,
+             sum(CASE WHEN result IN ('loss','draw') THEN 1 ELSE 0 END) OVER (PARTITION BY fighter_id ORDER BY event_starts_at) AS grp
+      FROM fighter_bout WHERE org = 'pfl' AND result <> 'no_contest')
+    SELECT f.name, count(*) AS wins FROM s JOIN fighter f USING (fighter_id) WHERE result = 'win'
+    GROUP BY f.name, grp ORDER BY wins DESC LIMIT 5
+  answer_columns:
+  - name
+  - wins
+  expected_snapshot: Kayla Harrison, 14
+  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+- id: h05
+  question: Which UFC fighter has finished the most opponents?
+  source: claude
+  category: ranking
+  difficulty: easy
+  answer_type: ordered_list
+  interpretation: Wins by KO/TKO or submission in official UFC bouts; a count, so no minimum sample.
+  reference_sql: |
+    SELECT f.name, count(*) AS finishes FROM fighter_bout fb JOIN fighter f USING (fighter_id)
+    WHERE fb.org = 'ufc' AND NOT fb.is_contender_series AND fb.result = 'win' AND fb.method_normalized IN ('ko_tko', 'submission')
+    GROUP BY f.name ORDER BY finishes DESC LIMIT 5
+  answer_columns:
+  - name
+  - finishes
+  expected_snapshot: Charles Oliveira, 21
+  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+- id: h06
+  question: How many UFC title fights were there in 2025?
+  source: claude
+  category: aggregate
+  difficulty: easy
+  answer_type: number
+  interpretation: Undisputed, interim and superfight bouts in 2025, cancelled ones excluded; TUF and tournament
+    finals are not title fights.
+  reference_sql: |
+    SELECT count(*) AS title_fights FROM bout
+    WHERE org = 'ufc' AND NOT is_contender_series AND title_kind IN ('undisputed', 'interim', 'superfight')
+      AND outcome <> 'cancelled' AND year(event_starts_at) = 2025
+  answer_columns:
+  - title_fights
+  expected_snapshot: '21'
+  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+- id: h07
+  question: How many of the current UFC champions are women?
+  source: claude
+  category: lookup
+  difficulty: easy
+  answer_type: number
+  interpretation: Current undisputed UFC reigns (title_reign, ended_on null) in women's divisions.
+  reference_sql: |
+    SELECT count(*) AS womens_champions FROM title_reign
+    WHERE org = 'ufc' AND ended_on IS NULL AND belt = 'undisputed' AND division_slug LIKE 'womens-%'
+  answer_columns:
+  - womens_champions
+  expected_snapshot: '3'
+  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+- id: h08
+  question: Which UFC event in 2025 had the most finishes?
+  source: claude
+  category: ranking
+  difficulty: medium
+  answer_type: ordered_list
+  interpretation: Official UFC events in 2025, cancelled events excluded; finishes are decided bouts ending by KO/TKO
+    or submission.
+  reference_sql: |
+    SELECT e.title_clean, e.starts_at, count(*) AS finishes
+    FROM bout b JOIN event e USING (event_id)
+    WHERE b.org = 'ufc' AND NOT b.is_contender_series AND NOT e.title_says_cancelled AND year(e.starts_at) = 2025
+      AND b.outcome IN ('a_win', 'b_win') AND b.method_normalized IN ('ko_tko', 'submission')
+    GROUP BY e.title_clean, e.starts_at ORDER BY finishes DESC LIMIT 5
+  answer_columns:
+  - title_clean
+  expected_snapshot: 'UFC Fight Night: Imavov vs Borralho, 11 finishes'
+  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+- id: h09
+  question: How often does the betting favourite win UFC title fights?
+  source: claude
+  category: aggregate
+  difficulty: hard
+  answer_type: number
+  interpretation: Closing-odds favourite (lower decimal), decided UFC title fights by title_kind with odds and no
+    pick'em. Market data, not advice.
+  reference_sql: |
+    SELECT count(*) AS decided_title_fights,
+      round(avg(CASE WHEN (o.closing_a_decimal < o.closing_b_decimal AND b.outcome = 'a_win')
+                       OR (o.closing_b_decimal < o.closing_a_decimal AND b.outcome = 'b_win') THEN 1.0 ELSE 0.0 END), 3) AS favourite_win_rate
+    FROM bout b JOIN odds o ON o.fight_id = b.bout_id
+    WHERE b.org = 'ufc' AND NOT b.is_contender_series AND b.title_kind IN ('undisputed', 'interim', 'superfight')
+      AND b.outcome IN ('a_win', 'b_win') AND o.closing_a_decimal IS NOT NULL AND o.closing_a_decimal <> o.closing_b_decimal
+  answer_columns:
+  - favourite_win_rate
+  expected_snapshot: 68.6% of 258 decided title fights with odds
+  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+- id: h10
+  question: Who is the oldest active UFC fighter?
+  source: claude
+  category: lookup
+  difficulty: medium
+  answer_type: ordered_list
+  interpretation: Active as in h02; fighters with no date of birth cannot be ranked (say so).
+  reference_sql: |
+    WITH cur AS (SELECT fighter_id FROM fighter_bout WHERE result <> 'no_contest' GROUP BY 1
+      HAVING max_by(org, event_starts_at) = 'ufc' AND NOT max_by(is_contender_series, event_starts_at)
+         AND max(event_starts_at) >= add_months(current_date(), -18))
+    SELECT f.name, f.dob FROM fighter f JOIN cur USING (fighter_id) WHERE f.dob IS NOT NULL ORDER BY f.dob LIMIT 5
+  answer_columns:
+  - name
+  expected_snapshot: Stephen Thompson, born 1983-02-11
+  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+- id: h11
+  question: What is the average fight time in UFC flyweight bouts since 2020?
+  source: claude
+  category: aggregate
+  difficulty: medium
+  answer_type: number
+  interpretation: Official UFC flyweight bouts from 2020, fought bouts with a recorded end time; minutes.
+  reference_sql: |
+    SELECT count(*) AS bouts,
+      round(avg((end_round - 1) * 300 + end_time_seconds) / 60, 2) AS avg_minutes
+    FROM bout WHERE org = 'ufc' AND NOT is_contender_series AND division_slug = 'flyweight' AND outcome NOT IN ('cancelled', 'unknown')
+      AND event_starts_at >= '2020-01-01' AND end_round IS NOT NULL AND end_time_seconds IS NOT NULL
+  answer_columns:
+  - avg_minutes
+  expected_snapshot: 11.23 minutes over 244 bouts
+  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+- id: h12
+  question: Who has the most wins on the Contender Series?
+  source: claude
+  category: ranking
+  difficulty: easy
+  answer_type: ordered_list
+  interpretation: Contender Series bouts only (it is not the UFC).
+  reference_sql: |
+    SELECT f.name, count(*) AS dwcs_wins FROM fighter_bout fb JOIN fighter f USING (fighter_id)
+    WHERE fb.is_contender_series AND fb.result = 'win' GROUP BY f.name ORDER BY dwcs_wins DESC LIMIT 5
+  answer_columns:
+  - name
+  - dwcs_wins
+  expected_snapshot: Torrez Finney, 3
+  notes: 'Held out: not used to write or tune prompts. Owner review pending.'

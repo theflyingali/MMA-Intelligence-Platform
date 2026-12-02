@@ -6,7 +6,7 @@
   "completion": 34896
  },
  "questions_file": "questions.yaml",
- "questions_sha": "f7bbbee9bea9",
+ "questions_sha": "f8c4d6003431",
  "snapshot": "eval_20261129",
  "source_versions": {
   "event": 12,
@@ -92,7 +92,19 @@
   "q059",
   "q060"
  ],
- "rubric": null,
+ "rubric": {
+  "judge": "judge_v1__databricks-qwen35-122b-a10b",
+  "n": 11,
+  "passed": 7,
+  "accuracy": 0.636,
+  "judge_errors": [],
+  "failed": [
+   "q011",
+   "q028",
+   "q053",
+   "q060"
+  ]
+ },
  "failed": [
   "q004",
   "q007",
@@ -104,5 +116,8 @@
   "q056"
  ],
  "generate_seconds_p50": 2.05,
- "generate_seconds_p95": 5.94
+ "generate_seconds_p95": 5.94,
+ "rescored": [
+  "q004"
+ ]
 }

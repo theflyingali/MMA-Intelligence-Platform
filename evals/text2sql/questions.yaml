@@ -66,8 +66,8 @@ questions:
   difficulty: hard
   answer_type: ordered_list
   interpretation: official UFC only (org = 'ufc', Contender Series excluded); streak = consecutive UFC wins up to
-    the fighter's latest UFC bout; losses and draws break it, no contests are skipped; active = fought in the last
-    24 months.
+    the fighter's latest bout; losses and draws break it, no contests are skipped; current = fought in the last
+    18 months, with the latest bout in the official UFC (none since in another promotion).
   reference_sql: |
     WITH s AS (
       SELECT fighter_id, event_starts_at, result,
@@ -76,17 +76,23 @@ questions:
       FROM fighter_bout WHERE org = 'ufc' AND NOT is_contender_series AND result <> 'no_contest'),
     streaks AS (
       SELECT fighter_id, grp, count_if(result = 'win') AS wins, min(event_starts_at) AS start_at, max(event_starts_at) AS end_at
-      FROM s WHERE result = 'win' GROUP BY fighter_id, grp), last AS (SELECT fighter_id, max(event_starts_at) AS last_at FROM fighter_bout WHERE org = 'ufc' AND NOT is_contender_series GROUP BY 1)
+      FROM s WHERE result = 'win' GROUP BY fighter_id, grp),
+    last AS (SELECT fighter_id, max(event_starts_at) AS last_at, max_by(org, event_starts_at) AS last_org,
+                    max_by(is_contender_series, event_starts_at) AS last_dwcs
+             FROM fighter_bout WHERE result <> 'no_contest' GROUP BY 1)
       SELECT f.name, st.wins, st.end_at FROM streaks st JOIN last l ON l.fighter_id = st.fighter_id AND l.last_at = st.end_at
       JOIN fighter f ON f.fighter_id = st.fighter_id
-      WHERE l.last_at >= add_months(current_date(), -24) ORDER BY st.wins DESC LIMIT 5
+      WHERE l.last_org = 'ufc' AND NOT l.last_dwcs AND l.last_at >= add_months(current_date(), -18)
+      ORDER BY st.wins DESC LIMIT 5
   answer_columns:
   - name
   - wins
   expected_snapshot: Islam Makhachev, 17
   rules:
   - contender
-  notes: Depends on the as-of date; the harness pins the data version.
+  notes: 'Depends on the as-of date; the harness pins the data version. Changed 2026-12-02 (owner): "current" is
+    18 months with no later bout in another promotion, as in q016 (was 24 months, UFC bouts only). A news source
+    could later detect releases and signings.'
 - id: q005
   question: Who has the longest win streak of all time?
   source: owner

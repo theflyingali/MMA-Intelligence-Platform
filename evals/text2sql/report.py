@@ -22,8 +22,8 @@ RESULTS = Path(__file__).with_name("results")
 QUESTIONS = Path(__file__).with_name("questions.yaml")
 
 
-def current_questions_sha() -> str:
-    return hashlib.sha256(QUESTIONS.read_bytes()).hexdigest()[:12]
+def current_questions_sha(questions_file: Path = QUESTIONS) -> str:
+    return hashlib.sha256(questions_file.read_bytes()).hexdigest()[:12]
 
 
 def load(snapshot: str | None, questions_sha: str | None = None) -> dict[str, list[dict]]:
@@ -64,10 +64,11 @@ def table(by: dict[str, list[dict]]) -> str:
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--snapshot", default=None)
+    p.add_argument("--questions", default=QUESTIONS.name, help="eval set file, e.g. questions_holdout.yaml")
     p.add_argument("--questions-sha", default=None, help="eval set version (default: the current file; 'any' for all)")
     args = p.parse_args(argv)
-    sha = args.questions_sha or current_questions_sha()
-    print(f"Eval set {sha}\n")
+    sha = args.questions_sha or current_questions_sha(QUESTIONS.with_name(args.questions))
+    print(f"Eval set {args.questions} {sha}\n")
     print(table(load(args.snapshot, sha)))
     return 0
 

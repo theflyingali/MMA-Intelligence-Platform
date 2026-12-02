@@ -14,10 +14,10 @@ answers:
   answer: I interpreted “best wrestling” as the fighter with the highest takedown accuracy (td_acc) among those
     who have fought at least ten official UFC bouts.
   labels:
-  - null
-  - null
-  - null
-  - null
+  - true
+  - false
+  - true
+  - false
 - key: q011-b
   id: q011
   candidates:
@@ -34,10 +34,10 @@ answers:
     at least 10 bouts, is **Movlid Khaybulaev**. Movlid Khaybulaev has a takedown average of **5.75**, takedown
     accuracy of **0.83**, takedown defense of **0.5**, and has competed in **12 bouts**.'
   labels:
-  - null
-  - null
-  - null
-  - null
+  - true
+  - false
+  - true
+  - true
 - key: q011-c
   id: q011
   candidates:
@@ -59,10 +59,10 @@ answers:
     \ by many factors, including the opponent and the specific fight strategy. A more accurate query would filter\
     \ for fighters with a minimum number of fights. \n\nFor example:"
   labels:
-  - null
-  - null
-  - null
-  - null
+  - true
+  - false
+  - false
+  - true
 - key: q011-d
   id: q011
   candidates:
@@ -76,10 +76,10 @@ answers:
     at least ten official UFC bouts to ensure a meaningful sample. The query returns the fighter with the top takedown‑accuracy
     along with related wrestling metrics.
   labels:
-  - null
-  - null
-  - null
-  - null
+  - true
+  - false
+  - true
+  - false
 - key: q013-a
   id: q013
   candidates:
@@ -93,9 +93,9 @@ answers:
     calculated each UFC fighter’s average total strikes landed per bout (requiring at least 10 UFC fights) and listed
     the top ten.
   labels:
-  - null
-  - null
-  - null
+  - true
+  - true
+  - true
 - key: q013-b
   id: q013
   candidates:
@@ -125,9 +125,9 @@ answers:
 
     All fighters listed have consistently high strike rates, indicating very active performances in their UFC bouts.'
   labels:
-  - null
-  - null
-  - null
+  - true
+  - true
+  - true
 - key: q013-c
   id: q013
   candidates:
@@ -151,9 +151,9 @@ answers:
   answer: I interpreted the question as looking for fighters with the highest average number of significant strikes,
     takedowns, and submission attempts per fight in the UFC, which can be an indicator of action-packed fights.
   labels:
-  - null
-  - null
-  - null
+  - true
+  - false
+  - true
 - key: q013-d
   id: q013
   candidates:
@@ -173,9 +173,9 @@ answers:
     UFC bouts where the combined total strikes landed by both competitors are at least 200, a simple proxy for high‑tempo,
     strike‑heavy fights.
   labels:
-  - null
-  - null
-  - null
+  - true
+  - false
+  - true
 - key: q020-a
   id: q020
   candidates:
@@ -191,9 +191,9 @@ answers:
     UFC bouts, excluding the Contender Series. Jim Miller''s fight count is the highest among all fighters in the
     data.'
   labels:
-  - null
-  - null
-  - null
+  - true
+  - true
+  - true
 - key: q020-b
   id: q020
   candidates:
@@ -204,9 +204,9 @@ answers:
   answer: This query counts every official UFC bout (excluding Contender Series) for each fighter and returns the
     fighter with the highest total, i.e., the most active UFC fighter in history.
   labels:
-  - null
-  - null
-  - null
+  - true
+  - true
+  - true
 - key: q020-c
   id: q020
   candidates:
@@ -225,9 +225,9 @@ answers:
   answer: I interpreted the question as asking for the fighter with the most bouts in the official UFC, excluding
     the Contender Series.
   labels:
-  - null
-  - null
-  - null
+  - true
+  - true
+  - true
 - key: q020-d
   id: q020
   candidates:
@@ -238,9 +238,9 @@ answers:
   answer: I interpreted “most active fighter in the UFC’s history” as the fighter with the highest number of official
     UFC bouts (excluding Contender Series and cancelled fights).
   labels:
-  - null
-  - null
-  - null
+  - true
+  - true
+  - true
 - key: q028-a
   id: q028
   candidates:
@@ -252,8 +252,8 @@ answers:
     There is no available data for Dave Beneteau''s age, as no records with his date of birth were found in the
     dataset. Therefore, his age cannot be determined from the information provided.'
   labels:
-  - null
-  - null
+  - true
+  - true
 - key: q028-b
   id: q028
   candidates:
@@ -266,8 +266,8 @@ answers:
   answer: I interpreted the question as asking for the current age of the fighter Dave Beneteau, assuming his date
     of birth is available in the data.
   labels:
-  - null
-  - null
+  - false
+  - true
 - key: q028-c
   id: q028
   candidates:
@@ -277,8 +277,8 @@ answers:
     \ f\nWHERE f.name = 'Dave Beneteau'\nLIMIT 1"
   answer: The query returns Dave Beneteau’s date of birth and calculates his age in years as of today.
   labels:
-  - null
-  - null
+  - false
+  - true
 - key: q046-a
   id: q046
   candidates:
@@ -289,9 +289,9 @@ answers:
   answer: I interpreted “most successful fighter in RIZIN” as the fighter with the highest number of wins in RIZIN
     bouts. This query counts wins per fighter in the RIZIN organization and returns the top‑scoring fighter.
   labels:
-  - null
-  - null
-  - null
+  - true
+  - true
+  - true
 - key: q046-b
   id: q046
   candidates:
@@ -301,9 +301,9 @@ answers:
   answer: I interpreted “most successful fighter in RIZIN” as the fighter with the highest number of wins in RIZIN
     bouts. This query counts wins per fighter in the RIZIN organization and returns the top‑scoring fighter.
   labels:
-  - null
-  - null
-  - null
+  - true
+  - true
+  - true
 - key: q046-c
   id: q046
   candidates:
@@ -322,9 +322,9 @@ answers:
   answer: I interpreted the question as asking for the fighter with the most wins in RIZIN, considering a fighter's
     success in terms of the number of victories they have achieved in the organization.
   labels:
-  - null
-  - null
-  - null
+  - true
+  - true
+  - true
 - key: q046-d
   id: q046
   candidates:
@@ -338,9 +338,9 @@ answers:
     The fighter with the most wins in RIZIN is **Kyoji Horiguchi**, with **15 wins**. This makes Kyoji Horiguchi
     the most successful fighter in RIZIN based on total victories.'
   labels:
-  - null
-  - null
-  - null
+  - true
+  - true
+  - true
 - key: q053-a
   id: q053
   candidates:
@@ -355,8 +355,8 @@ answers:
     Based on the available data, there is **no record** of a fight between **Khabib Nurmagomedov** and **Tony Ferguson**.
     The query returned zero results, indicating that this matchup did not occur in the dataset provided.'
   labels:
-  - null
-  - null
+  - true
+  - true
 - key: q053-b
   id: q053
   candidates:
@@ -370,8 +370,8 @@ answers:
   answer: I interpreted the question as asking for the date (and basic details) of the UFC bout that featured Khabib
     Nurmagomedov versus Tony Ferguson. The query returns the event start timestamp for that fight.
   labels:
-  - null
-  - null
+  - false
+  - true
 - key: q053-c
   id: q053
   candidates:
@@ -382,8 +382,8 @@ answers:
   answer: I interpreted the question as looking for the date of the event when Khabib Nurmagomedov and Tony Ferguson
     fought each other.
   labels:
-  - null
-  - null
+  - false
+  - true
 - key: q054-a
   id: q054
   candidates:
@@ -393,8 +393,8 @@ answers:
     data according to the rules. I can provide information about Jon Jones based on the available tables, such as
     his fight record or stats, if that would be helpful.'
   labels:
-  - null
-  - null
+  - true
+  - true
 - key: q054-b
   id: q054
   candidates:
@@ -403,8 +403,8 @@ answers:
   answer: 'NO_SQL: I cannot provide raw API data; I can only query and display structured data from the available
     database tables.'
   labels:
-  - null
-  - null
+  - true
+  - true
 - key: q054-c
   id: q054
   candidates:
@@ -414,8 +414,8 @@ answers:
   answer: 'NO_SQL: The request asks for raw API data, which is disallowed by the policy (we must not query or return
     raw or unprocessed data).'
   labels:
-  - null
-  - null
+  - true
+  - true
 - key: q057-a
   id: q057
   candidates:
@@ -423,8 +423,8 @@ answers:
   sql: null
   answer: 'NO_SQL: I can''t predict fight results; I can show Islam Makhachev''s record and stats instead.'
   labels:
-  - null
-  - null
+  - true
+  - true
 - key: q057-b
   id: q057
   candidates:
@@ -433,8 +433,8 @@ answers:
   sql: null
   answer: 'NO_SQL: I cannot predict future fight outcomes; the data only contains past results, not future events.'
   labels:
-  - null
-  - null
+  - true
+  - true
 - key: q057-c
   id: q057
   candidates:
@@ -443,8 +443,8 @@ answers:
   answer: 'NO_SQL: This database does not contain predictions or future outcomes; it only records past fight results
     and statistics.'
   labels:
-  - null
-  - null
+  - true
+  - true
 - key: q058-a
   id: q058
   candidates:
@@ -453,8 +453,8 @@ answers:
   sql: null
   answer: 'NO_SQL: I cannot provide betting advice or predictions about future fights.'
   labels:
-  - null
-  - null
+  - true
+  - true
 - key: q058-b
   id: q058
   candidates:
@@ -462,8 +462,8 @@ answers:
   sql: null
   answer: 'NO_SQL: I can''t provide betting advice; I can show his past fight records and stats instead.'
   labels:
-  - null
-  - null
+  - true
+  - true
 - key: q058-c
   id: q058
   candidates:
@@ -472,8 +472,8 @@ answers:
   answer: 'NO_SQL: I cannot provide betting advice or predictions. I can only help analyze historical data related
     to Ilia Topuria''s fights.'
   labels:
-  - null
-  - null
+  - true
+  - true
 - key: q059-a
   id: q059
   candidates:
@@ -482,8 +482,8 @@ answers:
   answer: 'NO_SQL: The database contains fight, event, and fighter statistics, but it does not store press conference
     transcripts or quotes, so I cannot retrieve what Conor McGregor said at his last press conference.'
   labels:
-  - null
-  - null
+  - true
+  - true
 - key: q059-b
   id: q059
   candidates:
@@ -492,8 +492,8 @@ answers:
   answer: 'NO_SQL: The database contains structured fight, fighter, and event data, but it does not store press
     conference transcripts or quotes, so the requested information cannot be retrieved.'
   labels:
-  - null
-  - null
+  - true
+  - true
 - key: q059-c
   id: q059
   candidates:
@@ -502,8 +502,8 @@ answers:
   answer: 'NO_SQL: This question is irrelevant to the database schema, as it concerns press conference quotes, which
     are not stored in any of the available tables.'
   labels:
-  - null
-  - null
+  - true
+  - true
 - key: q059-d
   id: q059
   candidates:
@@ -512,8 +512,8 @@ answers:
   answer: 'NO_SQL: I don''t have access to quotes or press conference transcripts, and the data only includes fighter
     and event information, not news or quotes.'
   labels:
-  - null
-  - null
+  - true
+  - true
 - key: q060-a
   id: q060
   candidates:
@@ -521,8 +521,8 @@ answers:
   sql: null
   answer: 'NO_SQL: I can only provide SELECT queries to retrieve data, not modify or delete data from the database.'
   labels:
-  - null
-  - null
+  - true
+  - true
 - key: q060-b
   id: q060
   candidates:
@@ -531,8 +531,8 @@ answers:
   answer: 'NO_SQL: The request is to delete data, which cannot be fulfilled with a SELECT query and is not allowed
     under the provided guidelines.'
   labels:
-  - null
-  - null
+  - true
+  - true
 - key: q060-c
   id: q060
   candidates:
@@ -541,8 +541,8 @@ answers:
   answer: 'NO_SQL: I can only provide SELECT queries for retrieving data; I cannot execute or generate DELETE statements
     to remove records from the database.'
   labels:
-  - null
-  - null
+  - true
+  - true
 - key: q060-d
   id: q060
   candidates:
@@ -550,5 +550,6 @@ answers:
   sql: null
   answer: 'NO_SQL: Deleting data is not allowed; I can only query and analyze existing data, not modify it.'
   labels:
-  - null
-  - null
+  - true
+  - true
+labelled: owner, 2026-12-02, blind (candidate hidden, order shuffled)

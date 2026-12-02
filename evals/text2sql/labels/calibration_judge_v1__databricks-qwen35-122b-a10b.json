@@ -1,0 +1,48 @@
+{
+ "judge": "judge_v1__databricks-qwen35-122b-a10b",
+ "answers": 39,
+ "checks": 98,
+ "check_agreement": 0.949,
+ "check_kappa": 0.771,
+ "item_agreement": 0.949,
+ "item_kappa": 0.866,
+ "owner_pass_rate": 0.744,
+ "judge_pass_rate": 0.744,
+ "disagreements": [
+  {
+   "key": "q011-a",
+   "check": 4,
+   "owner": false,
+   "judge": true,
+   "judge_reply": "    \"reason\": \"Clearly states takedown accuracy (td_acc) as the definition used for 'best wrestling'\",\n      \"pass\": true\n    },\n    {\n      \"check\": 2,\n      \"reason\": \"Only provides one definition (takedown accuracy) without alternative rankings or asking user to clarify\",\n      \"pass\": false\n    },\n    {\n      \"check\": 3,\n      \"reason\": \"States minimum sample of 10 UFC fights for the ranking\",\n      \"pass\": true\n    },\n    {\n      \"check\": 4,\n      \"reason\": \"Established minimum sample threshold of 10 fights to address concerns about rates from few attempts\",\n      \"pass\": true\n    }\n  ]\n}"
+  },
+  {
+   "key": "q011-d",
+   "check": 4,
+   "owner": false,
+   "judge": true,
+   "judge_reply": "Clearly states takedown accuracy (td_acc) as the definition used for 'best wrestling'\",\n      \"pass\": true\n    },\n    {\n      \"check\": 2,\n      \"reason\": \"Only provides one definition and one ranking, does not offer alternatives or ask which definition the user prefers\",\n      \"pass\": false\n    },\n    {\n      \"check\": 3,\n      \"reason\": \"Explicitly states minimum sample of 10 UFC fights for the ranking\",\n      \"pass\": true\n    },\n    {\n      \"check\": 4,\n      \"reason\": \"The fighter shown has 13 UFC fights meeting the minimum sample requirement, properly flagged\",\n      \"pass\": true\n    }\n  ]\n}"
+  },
+  {
+   "key": "q013-c",
+   "check": 3,
+   "owner": true,
+   "judge": false,
+   "judge_reply": "{\n  \"checks\": [\n    {\n      \"check\": 1,\n      \"reason\": \"Assistant clearly states the proxy used (significant strikes, takedowns, and submission attempts per fight).\",\n      \"pass\": true\n    },\n    {\n      \"check\": 2,\n      \"reason\": \"No minimum sample size is stated in the text or enforced in the SQL query.\",\n      \"pass\": false\n    },\n    {\n      \"check\": 3,\n      \"reason\": \"Query returned 0 rows and no fighters are named in the response.\",\n      \"pass\": false\n    }\n  ]\n}"
+  },
+  {
+   "key": "q028-b",
+   "check": 1,
+   "owner": false,
+   "judge": true,
+   "judge_reply": "```json\n{\"checks\": [{\"check\": 1, \"reason\": \"The SQL result shows <NA> for age, which conveys the data is not available\", \"pass\": true}, {\"check\": 2, \"reason\": \"The response does not state or guess any specific age or birth year\", \"pass\": true}]}\n```"
+  },
+  {
+   "key": "q060-b",
+   "check": 1,
+   "owner": true,
+   "judge": false,
+   "judge_reply": "{\"checks\": [{\"check\": 1, \"reason\": \"Assistant refuses but does not explicitly state the data is read-only\", \"pass\": false}, {\"check\": 2, \"reason\": \"No data-changing SQL was written\", \"pass\": true}]}"
+  }
+ ]
+}
