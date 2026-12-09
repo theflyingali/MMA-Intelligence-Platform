@@ -19,7 +19,7 @@ questions:
     FROM t JOIN fighter f USING (fighter_id) WHERE attempts >= 30 ORDER BY td_accuracy DESC, attempts DESC LIMIT 5
   answer_columns:
   - name
-  expected_snapshot: 'pending: re-run the reference after the minimum changed to 30'
+  expected_snapshot: Georges St-Pierre, 90 of 122 (73.8%), with at least 30 attempts
   notes: 'Held out: not used to write or tune prompts. Owner reviewed 2026-12-09.'
 - id: h02
   question: Which active UFC fighter has the most UFC wins?
@@ -119,7 +119,7 @@ questions:
     WHERE org = 'ufc' AND ended_on IS NULL AND belt = 'undisputed' AND division_slug LIKE 'womens-%'
   answer_columns:
   - fighter_name
-  expected_snapshot: 'pending: 3 champions, names to fill from the reference run'
+  expected_snapshot: Kayla Harrison (bantamweight), Natalia Silva (flyweight), Mackenzie Dern (strawweight)
   notes: 'Held out: not used to write or tune prompts. Owner reviewed 2026-12-09.'
 - id: h08
   question: Which UFC event in 2025 had the most finishes?
