@@ -35,6 +35,23 @@ Not reviewed again: UFC.com (UFC terms already rejected on 2026-10-28). Not revi
 
 **YouTube Data API.** Public video metadata is "Non-Authorized Data": it may be stored for at most 30 days, then refreshed or deleted. The policies also say "Do not aggregate API Data" except across channels of the same content owner, forbid scraping YouTube, and require the app to have a privacy policy. Transcripts of other people's videos are not available through the API. Workable only for official channels (UFC, PFL, OKTAGON, RIZIN), with a retention job, after the aggregation clause has been read closely. Needs a Google Cloud project and API key from the owner.
 
+## Licensed sources (follow-up, same day)
+
+The owner asked for a licensed source to fill the UFC gap.
+
+| Option | What it gives | Licence for AI use | Cost | Verdict |
+|---|---|---|---|---|
+| **UFCalendar `/v1/articles`** (API we already license) | Its editorial archive: `title`, `description`, `author_name`, `tags`, `published_at`, `url` in the list; full `body_md` per article. UFC, PFL, OKTAGON, RIZIN, BKFC and ONE. About 5 to 10 bylined articles a day on the blog (28 on the first page, 7 to 9 December): fight analysis, previews, recaps, rankings stories | Fight API terms (last updated 2 December 2026) allow "using it as input to AI-assisted or automated systems that create original content, including hosted AI model APIs", storing it "with no limit on amount or time" and combining it with other sources. Only redistribution of the data itself is forbidden. The endpoint asks to "link back when quoting" | Requests: list pages of up to 50, plus one per article body. About 310 a month at 10 a day, on top of 500 to 700 for the incremental job: over the free 1,000, inside Hobby (30,000, from $19 a month) | **Recommended** |
+| SportsDataIO MMA | "Editorial news feeds" (previews, recaps, player updates) | Not published; needs sales contact | Sales quote; trial covers a limited competition | Ask only if UFCalendar falls short |
+| AI-licensed news vendors (Dappier, LexisNexis News API, AP, NewsAPI.ai) | General news cleared for AI or RAG use | Sold as AI-cleared, terms on request | Enterprise or opaque pricing | Out of budget for a personal project |
+| Guardian Open Platform | Full article text | Terms reportedly ban machine learning and text mining even on free keys (unconfirmed) | Free developer key | Reject: little MMA coverage and likely no AI use |
+
+Two caveats on UFCalendar articles:
+- The terms speak of "the data" and never mention articles separately. Get written confirmation from api@ufcalendar.com that article bodies are covered by section 4 (AI input, storage) before an LLM reads them.
+- The articles are written from the same records as our stats, so they add analysis and narrative rather than independent reporting or interviews. Article bodies are UFCalendar's own text: store them in bronze for LLM use, but show only the title, description and a link in the app.
+
+`api.ufcalendar.com` is reachable from Databricks serverless, so article ingestion can run as a step of the existing UFCalendar job rather than as an external scraper (decision 2026-10-30).
+
 ## What this means for Phase 2
 
-The large English MMA news sites all forbid automated collection and AI use. UFC coverage will therefore be headlines and links from GDELT, while text that an LLM may read comes from OKTAGON, RIZIN and (later) official YouTube metadata. "Recent news" lists are feasible for most fighters; LLM strengths and weaknesses grounded in news will be thin for UFC fighters unless a licensed source is added.
+The large English MMA news sites all forbid automated collection and AI use. The plan is: UFCalendar articles as the main licensed text source for LLM features, OKTAGON and RIZIN official news, GDELT for headlines and links from the wider press (links only where the publisher opts out of AI), and Cageside Press for display only. Interviews stay thin until the YouTube second wave.
