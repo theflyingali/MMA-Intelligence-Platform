@@ -1,0 +1,72 @@
+{
+ "run_id": "20261209T212815Z_single_prompt_v3__databricks-gpt-oss-120b",
+ "candidate": "single_prompt_v3__databricks-gpt-oss-120b",
+ "tokens": {
+  "prompt": 32712,
+  "completion": 7599
+ },
+ "questions_file": "questions_holdout.yaml",
+ "questions_sha": "eb5463105bb3",
+ "snapshot": "eval_20261129",
+ "source_versions": {
+  "event": 12,
+  "bout": 19,
+  "fighter_bout": 19,
+  "round_stats": 17,
+  "odds": 17,
+  "fighter": 11,
+  "fighter_record": 17,
+  "fighter_image": 5,
+  "title_reign": 1
+ },
+ "execution_accuracy": {
+  "n": 12,
+  "correct": 8,
+  "accuracy": 0.667
+ },
+ "by_category": {
+  "aggregate": {
+   "n": 5,
+   "correct": 3,
+   "accuracy": 0.6
+  },
+  "lookup": {
+   "n": 2,
+   "correct": 1,
+   "accuracy": 0.5
+  },
+  "ranking": {
+   "n": 5,
+   "correct": 4,
+   "accuracy": 0.8
+  }
+ },
+ "by_difficulty": {
+  "easy": {
+   "n": 5,
+   "correct": 4,
+   "accuracy": 0.8
+  },
+  "hard": {
+   "n": 2,
+   "correct": 1,
+   "accuracy": 0.5
+  },
+  "medium": {
+   "n": 5,
+   "correct": 3,
+   "accuracy": 0.6
+  }
+ },
+ "valid_sql_rate": 1.0,
+ "rubric_items": [],
+ "rubric": null,
+ "failed": [
+  "h01",
+  "h07",
+  "h09",
+  "h11"
+ ],
+ "generate_seconds_p50": 3.29,
+ "generate_seconds_p95": 6.96
+}
