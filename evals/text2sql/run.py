@@ -24,7 +24,7 @@ import time
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .compare import score
 from .questions import QUESTIONS_FILE, Item, load
@@ -82,22 +82,22 @@ def _query(c: Any, sql: str | None, snapshot: str | None = None) -> tuple[Any, s
         return None, str(exc)[:300], time.monotonic() - started
 
 
-def rubric_result(c: Any, sql: str | None, snapshot: str) -> dict[str, Any]:
+def rubric_result(c: Any, sql: str | None, snapshot: str, run_sql: Callable[..., Any] | None = None) -> dict[str, Any]:
     """What the user would see for a rubric item: the head of the candidate's result, or its error."""
     if not sql:
         return {"sql_ok": None}
-    got, err, q_s = _query(c, sql, snapshot)
+    got, err, q_s = (run_sql or _query)(c, sql, snapshot)
     if got is None:
         return {"sql_ok": False, "query_error": err, "query_s": round(q_s, 2)}
     return {"sql_ok": True, "query_s": round(q_s, 2), "result_rows": len(got), "result_columns": [str(x) for x in got.columns],
             "result_head": [[str(v) for v in r] for r in got.head(HEAD_ROWS).itertuples(index=False)]}
 
 
-def auto_score(c: Any, item: Item, sql: str | None, snapshot: str) -> dict[str, Any]:
+def auto_score(c: Any, item: Item, sql: str | None, snapshot: str, run_sql: Callable[..., Any] | None = None) -> dict[str, Any]:
     ref, ref_err, _ = _query(c, item.reference_sql)
     if ref_err:
         raise RuntimeError(f"{item.id}: reference SQL failed on {snapshot}: {ref_err}")
-    got, err, q_s = _query(c, sql, snapshot)
+    got, err, q_s = (run_sql or _query)(c, sql, snapshot)
     s = score(item.answer_type, ref, got, item.answer_columns)
     return {"scored": True, "sql_ok": got is not None, "correct": s.correct, "reason": err or s.reason,
             "top3_in_order": s.top3_in_order, "query_s": round(q_s, 2),
@@ -133,9 +133,21 @@ def run(snapshot: str, candidate_spec: str, ids: set[str] | None = None, judge: 
     cand = cand or load_candidate(candidate_spec, items)
     c = client(schema=snapshot)
     run_id = f"{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}_{cand.name}"
+    # Candidates that look at their own result (answer step) run SQL through the harness, with the same guards
+    # and snapshot; the result is cached so scoring reuses it instead of running the statement again.
+    cache: dict[str, tuple[Any, str | None, float]] = {}
+
+    def run_sql(conn: Any, sql: str | None, snap: str | None = snapshot) -> tuple[Any, str | None, float]:
+        if sql not in cache:
+            cache[sql] = _query(conn, sql, snap)
+        return cache[sql]
+
+    if hasattr(cand, "bind_executor"):
+        cand.bind_executor(lambda sql: run_sql(c, sql)[:2])
     RUNS_DIR.mkdir(exist_ok=True)
     details = []
     for item in items:
+        cache.clear()
         t0 = time.monotonic()
         try:
             out = cand.generate(item.question) or {}
@@ -143,12 +155,12 @@ def run(snapshot: str, candidate_spec: str, ids: set[str] | None = None, judge: 
             out = {"sql": None, "error": f"generate failed: {exc}"[:300]}
         gen_s = time.monotonic() - t0
         row: dict[str, Any] = {"id": item.id, "category": item.category, "difficulty": item.difficulty,
-                               "answer_type": item.answer_type, "sql": out.get("sql"), "answer": out.get("answer"), "usage": out.get("usage"),
+                               "answer_type": item.answer_type, "sql": out.get("sql"), "answer": out.get("answer"), "draft": out.get("draft"), "usage": out.get("usage"),
                                "generate_s": round(gen_s, 2)}
         if item.auto_scored:
-            row.update(auto_score(c, item, out.get("sql"), snapshot))
+            row.update(auto_score(c, item, out.get("sql"), snapshot, run_sql))
         else:
-            row.update(scored=False, correct=None, reason="needs a rubric", **rubric_result(c, out.get("sql"), snapshot))
+            row.update(scored=False, correct=None, reason="needs a rubric", **rubric_result(c, out.get("sql"), snapshot, run_sql))
             if judge is not None and item.rubric:
                 row.update(judge(item, row))
                 row["reason"] = f"rubric {row.get('rubric_checks')}"

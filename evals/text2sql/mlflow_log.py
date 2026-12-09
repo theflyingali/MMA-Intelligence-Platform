@@ -25,7 +25,7 @@ import requests
 
 HERE = Path(__file__).parent
 EXPERIMENT = "mma-text2sql-evals"
-TABLE_FIELDS = ("id", "category", "difficulty", "answer_type", "correct", "rubric_pass", "reason", "sql", "answer",
+TABLE_FIELDS = ("id", "category", "difficulty", "answer_type", "correct", "rubric_pass", "reason", "sql", "answer", "draft",
                 "generate_s")
 
 
@@ -65,8 +65,7 @@ def params_for(summary: dict[str, Any]) -> dict[str, str]:
     prompt, _, model = cand.partition("__")
     if prompt == "genie":
         prompt, model = model, "genie"
-    prompt_file = HERE / "candidates" / "prompts" / f"{prompt}.md"
-    return {"candidate": cand, "model": model or cand, "prompt_version": prompt, "prompt_sha": _sha(prompt_file),
+    return {"candidate": cand, "model": model or cand, "prompt_version": prompt, "prompt_sha": "+".join(_sha(HERE / "candidates" / "prompts" / f"{p}.md") for p in prompt.split("+")),
             "snapshot": summary["snapshot"], "questions_file": summary.get("questions_file", ""),
             "judge": (summary.get("rubric") or {}).get("judge", "none")}
 

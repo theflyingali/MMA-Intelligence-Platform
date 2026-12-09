@@ -50,10 +50,9 @@ class SinglePrompt:
         self.session.headers["Authorization"] = f"Bearer {os.environ['DATABRICKS_TOKEN']}"
         self.usage = {"prompt_tokens": 0, "completion_tokens": 0}
 
-    def generate(self, question: str) -> dict[str, Any]:
-        body = {"messages": [{"role": "system", "content": self.system},
-                             {"role": "user", "content": f"Question: {question}"}],
-                "temperature": 0, "max_tokens": self.max_tokens}
+    def chat(self, messages: list[dict[str, str]]) -> tuple[str, dict[str, Any]]:
+        """One call at temperature 0, retrying on rate limits; returns the reply text and token usage."""
+        body = {"messages": messages, "temperature": 0, "max_tokens": self.max_tokens}
         for attempt in range(4):
             r = self.session.post(self.url, json=body, timeout=120)
             if r.status_code not in (429, 503):
@@ -64,8 +63,13 @@ class SinglePrompt:
         data = r.json()
         for k in self.usage:
             self.usage[k] += int(data.get("usage", {}).get(k, 0) or 0)
-        out = parse(_text(data["choices"][0]["message"]))
-        out["usage"] = data.get("usage")
+        return _text(data["choices"][0]["message"]), data.get("usage") or {}
+
+    def generate(self, question: str) -> dict[str, Any]:
+        text, usage = self.chat([{"role": "system", "content": self.system},
+                                 {"role": "user", "content": f"Question: {question}"}])
+        out = parse(text)
+        out["usage"] = usage
         return out
 
 

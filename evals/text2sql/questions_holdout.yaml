@@ -8,19 +8,19 @@ questions:
   category: ranking
   difficulty: medium
   answer_type: ordered_list
-  interpretation: Official UFC; accuracy from round stats, at least 20 takedown attempts (profile shares rest on
-    too few).
+  interpretation: Official UFC; accuracy from round stats, at least 30 takedown attempts (owner, 2026-12-09; profile
+    shares rest on too few).
   reference_sql: |
     WITH t AS (
       SELECT fb.fighter_id, sum(r.takedowns_attempted) AS attempts, sum(r.takedowns_landed) AS landed
       FROM fighter_bout fb JOIN round_stats r ON r.fight_id = fb.bout_id AND r.fighter_id = fb.fighter_id
       WHERE fb.org = 'ufc' AND NOT fb.is_contender_series GROUP BY 1)
     SELECT f.name, attempts, landed, round(landed / attempts, 3) AS td_accuracy
-    FROM t JOIN fighter f USING (fighter_id) WHERE attempts >= 20 ORDER BY td_accuracy DESC, attempts DESC LIMIT 5
+    FROM t JOIN fighter f USING (fighter_id) WHERE attempts >= 30 ORDER BY td_accuracy DESC, attempts DESC LIMIT 5
   answer_columns:
   - name
-  expected_snapshot: Nordine Taleb, 16 of 21 (76.2%), with at least 20 attempts
-  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+  expected_snapshot: 'pending: re-run the reference after the minimum changed to 30'
+  notes: 'Held out: not used to write or tune prompts. Owner reviewed 2026-12-09.'
 - id: h02
   question: Which active UFC fighter has the most UFC wins?
   source: claude
@@ -39,7 +39,7 @@ questions:
   - name
   - ufc_wins
   expected_snapshot: Jim Miller, 28
-  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+  notes: 'Held out: not used to write or tune prompts. Owner reviewed 2026-12-09.'
 - id: h03
   question: What share of UFC heavyweight fights end by knockout?
   source: claude
@@ -54,7 +54,7 @@ questions:
   answer_columns:
   - ko_share
   expected_snapshot: 52.7% of 783 decided bouts
-  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+  notes: 'Held out: not used to write or tune prompts. Owner reviewed 2026-12-09.'
 - id: h04
   question: Who has the longest win streak in the PFL?
   source: claude
@@ -73,7 +73,7 @@ questions:
   - name
   - wins
   expected_snapshot: Kayla Harrison, 14
-  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+  notes: 'Held out: not used to write or tune prompts. Owner reviewed 2026-12-09.'
 - id: h05
   question: Which UFC fighter has finished the most opponents?
   source: claude
@@ -89,7 +89,7 @@ questions:
   - name
   - finishes
   expected_snapshot: Charles Oliveira, 21
-  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+  notes: 'Held out: not used to write or tune prompts. Owner reviewed 2026-12-09.'
 - id: h06
   question: How many UFC title fights were there in 2025?
   source: claude
@@ -105,21 +105,22 @@ questions:
   answer_columns:
   - title_fights
   expected_snapshot: '21'
-  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+  notes: 'Held out: not used to write or tune prompts. Owner reviewed 2026-12-09.'
 - id: h07
   question: How many of the current UFC champions are women?
   source: claude
   category: lookup
   difficulty: easy
-  answer_type: number
-  interpretation: Current undisputed UFC reigns (title_reign, ended_on null) in women's divisions.
+  answer_type: list
+  interpretation: Current undisputed UFC reigns (title_reign, ended_on null) in women's divisions. The answer names
+    every champion (owner, 2026-12-09), not just the count.
   reference_sql: |
-    SELECT count(*) AS womens_champions FROM title_reign
+    SELECT fighter_name, division_slug FROM title_reign
     WHERE org = 'ufc' AND ended_on IS NULL AND belt = 'undisputed' AND division_slug LIKE 'womens-%'
   answer_columns:
-  - womens_champions
-  expected_snapshot: '3'
-  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+  - fighter_name
+  expected_snapshot: 'pending: 3 champions, names to fill from the reference run'
+  notes: 'Held out: not used to write or tune prompts. Owner reviewed 2026-12-09.'
 - id: h08
   question: Which UFC event in 2025 had the most finishes?
   source: claude
@@ -137,7 +138,7 @@ questions:
   answer_columns:
   - title_clean
   expected_snapshot: 'UFC Fight Night: Imavov vs Borralho, 11 finishes'
-  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+  notes: 'Held out: not used to write or tune prompts. Owner reviewed 2026-12-09.'
 - id: h09
   question: How often does the betting favourite win UFC title fights?
   source: claude
@@ -156,7 +157,7 @@ questions:
   answer_columns:
   - favourite_win_rate
   expected_snapshot: 68.6% of 258 decided title fights with odds
-  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+  notes: 'Held out: not used to write or tune prompts. Owner reviewed 2026-12-09.'
 - id: h10
   question: Who is the oldest active UFC fighter?
   source: claude
@@ -172,23 +173,24 @@ questions:
   answer_columns:
   - name
   expected_snapshot: Stephen Thompson, born 1983-02-11
-  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+  notes: 'Held out: not used to write or tune prompts. Owner reviewed 2026-12-09.'
 - id: h11
   question: What is the average fight time in UFC flyweight bouts since 2020?
   source: claude
   category: aggregate
   difficulty: medium
   answer_type: number
-  interpretation: Official UFC flyweight bouts from 2020, fought bouts with a recorded end time; minutes.
+  interpretation: Official UFC flyweight fights from 2020 with a recorded end time; the average in minutes, with the
+    number of fights.
   reference_sql: |
-    SELECT count(*) AS bouts,
+    SELECT count(*) AS fights,
       round(avg((end_round - 1) * 300 + end_time_seconds) / 60, 2) AS avg_minutes
     FROM bout WHERE org = 'ufc' AND NOT is_contender_series AND division_slug = 'flyweight' AND outcome NOT IN ('cancelled', 'unknown')
       AND event_starts_at >= '2020-01-01' AND end_round IS NOT NULL AND end_time_seconds IS NOT NULL
   answer_columns:
   - avg_minutes
-  expected_snapshot: 11.23 minutes over 244 bouts
-  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+  expected_snapshot: 11.23 minutes over 244 fights
+  notes: 'Held out: not used to write or tune prompts. Owner reviewed 2026-12-09.'
 - id: h12
   question: Who has the most wins on the Contender Series?
   source: claude
@@ -203,4 +205,4 @@ questions:
   - name
   - dwcs_wins
   expected_snapshot: Torrez Finney, 3
-  notes: 'Held out: not used to write or tune prompts. Owner review pending.'
+  notes: 'Held out: not used to write or tune prompts. Owner reviewed 2026-12-09.'

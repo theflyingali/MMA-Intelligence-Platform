@@ -14,6 +14,7 @@ prompt with `--questions questions_holdout.yaml`. Saved runs can be scored again
 | `judge.py` | LLM judge for the 11 rubric items (binary checks in `questions.yaml`); `calibrate` compares it with the owner's labels in `labels/rubric_labels.yaml`, `score` judges finished runs |
 | `mlflow_log.py` | Logs runs to the workspace MLflow experiment `mma-text2sql-evals`; `backfill` logs older `results/` |
 | `report.py` | Mean, range and per-category accuracy per candidate, only for runs on the current eval set version |
+| `candidates/` | `single_prompt` (one call, prompts v1 to v3), `answer_step` (v3 SQL, then a reply written from the result), `genie` |
 | `run.py` | Runs a candidate on every item against the snapshot, scores it, writes `results/<run>.json` (scores only, committed) and `runs/<run>.jsonl` (with query results, gitignored) |
 
 ```bash
