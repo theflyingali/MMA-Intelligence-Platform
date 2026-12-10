@@ -155,7 +155,7 @@ def run(snapshot: str, candidate_spec: str, ids: set[str] | None = None, judge: 
             out = {"sql": None, "error": f"generate failed: {exc}"[:300]}
         gen_s = time.monotonic() - t0
         row: dict[str, Any] = {"id": item.id, "category": item.category, "difficulty": item.difficulty,
-                               "answer_type": item.answer_type, "sql": out.get("sql"), "answer": out.get("answer"), "draft": out.get("draft"), "usage": out.get("usage"),
+                               "answer_type": item.answer_type, "sql": out.get("sql"), "answer": out.get("answer"), "draft": out.get("draft"), "repairs": out.get("repairs"), "usage": out.get("usage"),
                                "generate_s": round(gen_s, 2)}
         if item.auto_scored:
             row.update(auto_score(c, item, out.get("sql"), snapshot, run_sql))

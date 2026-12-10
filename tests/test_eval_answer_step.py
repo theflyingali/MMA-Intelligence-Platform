@@ -79,3 +79,42 @@ def test_harness_runs_candidate_sql_once_and_feeds_the_answer_step(step, monkeyp
     assert len(candidate_sql) == 2  # once per item, reused for scoring
     rows = (tmp_path / f"{summary['run_id']}.jsonl").read_text().splitlines()
     assert len(rows) == 2 and '"draft"' in rows[0]
+
+
+@pytest.fixture
+def repair_step(monkeypatch):
+    monkeypatch.setenv("DATABRICKS_HOST", "example.cloud.databricks.com")
+    monkeypatch.setenv("DATABRICKS_TOKEN", "dummy")
+    s = AnswerStep("databricks-gpt-oss-120b", sql_prompt="single_prompt_v4", repairs=1)
+    replies = iter(["```sql\nSELECT bad\n```\nFirst try.", "```sql\nSELECT good\n```\nFixed.", "The answer is 3."])
+    s.calls = []
+
+    def chat(messages):
+        s.calls.append(messages)
+        return next(replies), {"prompt_tokens": 1, "completion_tokens": 1}
+
+    monkeypatch.setattr(s.sql_step, "chat", chat)
+    return s
+
+
+def test_failed_sql_is_repaired_once_with_the_error(repair_step):
+    repair_step.bind_executor(lambda sql: (None, "UNRESOLVED_COLUMN bad") if "bad" in sql else (pd.DataFrame({"n": [3]}), None))
+    out = repair_step.generate("How many?")
+    assert out["sql"] == "SELECT good" and out["answer"] == "The answer is 3."
+    assert out["repairs"] == ["UNRESOLVED_COLUMN bad"]
+    repair_call = repair_step.calls[1]
+    assert repair_call[-2]["role"] == "assistant" and "UNRESOLVED_COLUMN bad" in repair_call[-1]["content"]
+    assert out["usage"] == {"prompt_tokens": 3, "completion_tokens": 3}
+    assert repair_step.name == "single_prompt_v4+repair1+answer_v1__databricks-gpt-oss-120b"
+
+
+def test_empty_results_are_not_repaired(repair_step):
+    repair_step.bind_executor(lambda sql: (pd.DataFrame({"n": []}), None))
+    out = repair_step.generate("When did they fight?")
+    assert "repairs" not in out and len(repair_step.calls) == 2  # SQL, then the answer step
+
+
+def test_repair_stops_after_the_limit(repair_step):
+    repair_step.bind_executor(lambda sql: (None, "still broken"))
+    out = repair_step.generate("How many?")
+    assert out["repairs"] == ["still broken"] and len(repair_step.calls) == 3  # SQL, one repair, answer

@@ -6,7 +6,7 @@
   "completion": 5896
  },
  "questions_file": "questions_holdout.yaml",
- "questions_sha": "eb5463105bb3",
+ "questions_sha": "de6c541a17b8",
  "snapshot": "eval_20261129",
  "source_versions": {
   "event": 12,
@@ -71,5 +71,8 @@
   "h11"
  ],
  "generate_seconds_p50": 2.93,
- "generate_seconds_p95": 5.6
+ "generate_seconds_p95": 5.6,
+ "rescored": [
+  "h11"
+ ]
 }

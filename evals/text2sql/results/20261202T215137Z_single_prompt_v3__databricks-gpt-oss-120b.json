@@ -6,7 +6,7 @@
   "completion": 31470
  },
  "questions_file": "questions.yaml",
- "questions_sha": "f8c4d6003431",
+ "questions_sha": "b33256eb5d73",
  "snapshot": "eval_20261129",
  "source_versions": {
   "event": 12,
@@ -114,5 +114,8 @@
   "q056"
  ],
  "generate_seconds_p50": 3.43,
- "generate_seconds_p95": 12.65
+ "generate_seconds_p95": 12.65,
+ "rescored": [
+  "q009"
+ ]
 }

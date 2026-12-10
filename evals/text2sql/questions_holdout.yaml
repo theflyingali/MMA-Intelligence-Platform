@@ -180,15 +180,17 @@ questions:
   category: aggregate
   difficulty: medium
   answer_type: number
-  interpretation: Official UFC flyweight fights from 2020 with a recorded end time; the average in minutes, with the
-    number of fights.
+  interpretation: Official UFC flyweight fights from 2020 with a recorded end time; the average in minutes (preferred) or
+    seconds (both accepted, owner 2026-12-10), with the number of fights.
   reference_sql: |
     SELECT count(*) AS fights,
-      round(avg((end_round - 1) * 300 + end_time_seconds) / 60, 2) AS avg_minutes
+      round(avg((end_round - 1) * 300 + end_time_seconds) / 60, 2) AS avg_minutes,
+      round(avg((end_round - 1) * 300 + end_time_seconds), 1) AS avg_seconds
     FROM bout WHERE org = 'ufc' AND NOT is_contender_series AND division_slug = 'flyweight' AND outcome NOT IN ('cancelled', 'unknown')
       AND event_starts_at >= '2020-01-01' AND end_round IS NOT NULL AND end_time_seconds IS NOT NULL
   answer_columns:
-  - avg_minutes
+  - - avg_minutes
+  - - avg_seconds
   expected_snapshot: 11.23 minutes over 244 fights
   notes: 'Held out: not used to write or tune prompts. Owner reviewed 2026-12-09.'
 - id: h12

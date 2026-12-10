@@ -6,7 +6,7 @@
   "completion": 33553
  },
  "questions_file": "questions.yaml",
- "questions_sha": "f8c4d6003431",
+ "questions_sha": "b33256eb5d73",
  "snapshot": "eval_20261129",
  "source_versions": {
   "event": 12,
@@ -21,8 +21,8 @@
  },
  "execution_accuracy": {
   "n": 49,
-  "correct": 43,
-  "accuracy": 0.878
+  "correct": 42,
+  "accuracy": 0.857
  },
  "by_category": {
   "aggregate": {
@@ -47,8 +47,8 @@
   },
   "ranking": {
    "n": 5,
-   "correct": 4,
-   "accuracy": 0.8
+   "correct": 3,
+   "accuracy": 0.6
   },
   "time": {
    "n": 5,
@@ -74,8 +74,8 @@
   },
   "medium": {
    "n": 21,
-   "correct": 19,
-   "accuracy": 0.905
+   "correct": 18,
+   "accuracy": 0.857
   }
  },
  "valid_sql_rate": 1.0,
@@ -108,6 +108,7 @@
  },
  "failed": [
   "q004",
+  "q009",
   "q010",
   "q012",
   "q050",
@@ -117,6 +118,6 @@
  "generate_seconds_p50": 2.47,
  "generate_seconds_p95": 7.88,
  "rescored": [
-  "q004"
+  "q009"
  ]
 }

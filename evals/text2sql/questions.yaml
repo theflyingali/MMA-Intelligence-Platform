@@ -187,7 +187,7 @@ questions:
   difficulty: medium
   answer_type: ordered_list
   interpretation: 'Takedown defence = 1 - takedowns landed against / takedowns attempted against, from UFC round
-    stats, among fighters who faced at least 20 takedown attempts. The profile td_def alone is misleading: the 100%
+    stats, among fighters who faced at least 30 takedown attempts (owner, 2026-12-10; was 20). The profile td_def alone is misleading: the 100%
     fighters faced 2 to 14 attempts.'
   reference_sql: |
     WITH faced AS (
@@ -195,11 +195,11 @@ questions:
       FROM fighter_bout fb JOIN round_stats r ON r.fight_id = fb.bout_id AND r.fighter_id = fb.opponent_id
       WHERE fb.org = 'ufc' AND NOT is_contender_series GROUP BY 1)
     SELECT f.name, attempts, landed, round(1 - landed / attempts, 3) AS td_def
-    FROM faced JOIN fighter f USING (fighter_id) WHERE attempts >= 20
+    FROM faced JOIN fighter f USING (fighter_id) WHERE attempts >= 30
     ORDER BY td_def DESC, attempts DESC LIMIT 5
   answer_columns:
   - name
-  expected_snapshot: Julio Arce, 96% (1 of 26 attempts landed); Ilia Topuria 95% (21); Jon Jones 95% (40)
+  expected_snapshot: Jon Jones, 95% (2 of 40 attempts landed); Eddie Wineland 93% (45); Renan Barao 92.5% (40)
   rules:
   - minimum_sample
   - contender
