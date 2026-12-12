@@ -1,5 +1,5 @@
 -- mma.serving: read-only views for the "ask the stats" agent, with the data rules built in.
--- DRAFT (2026-12-12), not created yet. Rendered by serving/build.py: $source is the silver schema
+-- Created 2026-12-12 (mma.serving, mma.eval_20261129_serving). Rendered by serving/build.py: $source is the silver schema
 -- (mma.silver, or an eval snapshot such as mma.eval_20261129) and each block becomes
 -- CREATE OR REPLACE VIEW <target>.<name> COMMENT '<comment>' AS <body>.
 --

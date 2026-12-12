@@ -1,6 +1,8 @@
 # mma.serving: views for the "ask the stats" agent
 
-Status: **draft (2026-12-12), nothing created on Databricks.** Plan in `docs/decisions.md` (2026-12-12).
+Status: **views created 2026-12-12** in `mma.serving` (over `mma.silver`) and `mma.eval_20261129_serving` (over the
+eval snapshot), owner approved. Grants and the agent's service principal: not yet (`grants.sql`). Plan in
+`docs/decisions.md` (2026-12-12).
 
 The agent queries these views instead of `mma.silver`. The data rules live in the views, so a query cannot
 forget them, and the agent's principal can read the views and nothing else.
